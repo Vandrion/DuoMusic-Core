@@ -2077,25 +2077,6 @@ internal class DataStoreManagerImpl(
         }
     }
 
-    override val backupDownloaded: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[BACKUP_DOWNLOADED] ?: FALSE
-        }
-
-    override suspend fun setBackupDownloaded(backupDownloaded: Boolean) {
-        withContext(dataStoreDispatcher) {
-            if (backupDownloaded) {
-                settingsDataStore.edit { settings ->
-                    settings[BACKUP_DOWNLOADED] = TRUE
-                }
-            } else {
-                settingsDataStore.edit { settings ->
-                    settings[BACKUP_DOWNLOADED] = FALSE
-                }
-            }
-        }
-    }
-
     override val enableLiquidGlass: Flow<String>
         get() =
             settingsDataStore.data.map { preferences ->
@@ -2460,7 +2441,6 @@ internal class DataStoreManagerImpl(
         val CONTRIBUTOR_NAME = stringPreferencesKey("contributor_name")
         val CONTRIBUTOR_EMAIL = stringPreferencesKey("contributor_email")
 
-        val BACKUP_DOWNLOADED = stringPreferencesKey("backup_downloaded")
 
         val LIQUID_GLASS = stringPreferencesKey("liquid_glass")
 

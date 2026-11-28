@@ -697,10 +697,6 @@ interface DataStoreManager {
 
     suspend fun setContributorLyricsDatabase(contributor: Pair<String, String>?)
 
-    val backupDownloaded: Flow<String>
-
-    suspend fun setBackupDownloaded(backupDownloaded: Boolean)
-
     val enableLiquidGlass: Flow<String>
 
     suspend fun setEnableLiquidGlass(enable: Boolean)
