@@ -132,6 +132,7 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         // Upstream shipped this as their v29 — same number, different schema — so it is
         // renumbered to 35 here; our v29 history stays frozen for fork users.
         AutoMigration(34, 35),
+
     ],
     version = 34,
 )

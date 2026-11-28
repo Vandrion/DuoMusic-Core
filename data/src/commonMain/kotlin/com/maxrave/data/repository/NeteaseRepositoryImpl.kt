@@ -47,6 +47,8 @@ import com.maxrave.domain.data.model.searchResult.songs.Thumbnail
 import com.maxrave.domain.data.model.searchResult.videos.VideosResult
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.repository.HomeRepository
+import com.maxrave.domain.data.model.radiobuilder.RadioBuilder
+import com.maxrave.domain.data.model.radiobuilder.RadioSeed
 import com.maxrave.domain.utils.Resource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.coroutineScope
@@ -964,6 +966,18 @@ class NeteaseRepositoryImpl(
         newReleaseString: String,
         musicVideoString: String,
     ): Flow<Resource<List<HomeItem>>> = flowOf(Resource.Success(emptyList())) // feed 已含"推荐新歌"行
+
+    // 电台生成器是 YT Music 专属(#2664):网易侧按失败落地(契约要求发射至少一次),
+    // 入口由 UI 源门控(Create sheet 网易源不露 Radio 项),这里只是契约兜底
+    override fun getRadioBuilder(): Flow<Resource<RadioBuilder>> =
+        flowOf(Resource.Error<RadioBuilder>("Radio builder is YouTube Music only"))
+
+    override fun radioId(
+        seedTokens: List<String>,
+        selectedChipIds: List<String>,
+    ): String? = null
+
+    override suspend fun radioGenres(videoIds: List<String>): List<RadioSeed> = emptyList()
 
     override fun getChartData(countryCode: String): Flow<Resource<Chart>> =
         flow {

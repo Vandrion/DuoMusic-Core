@@ -11,6 +11,8 @@ import com.maxrave.domain.data.model.home.chart.Chart
 import com.maxrave.domain.data.model.mood.Mood
 import com.maxrave.domain.data.model.mood.genre.GenreObject
 import com.maxrave.domain.data.model.mood.moodmoments.MoodsMomentObject
+import com.maxrave.domain.data.model.radiobuilder.RadioBuilder
+import com.maxrave.domain.data.model.radiobuilder.RadioSeed
 import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.source.MusicSource
 import com.maxrave.domain.repository.HomeRepository
@@ -116,5 +118,23 @@ internal class SourceRoutingHomeRepository(
                 emitAll(youtube.getMoodData(params))
             }
         }
+
+
+    // 电台生成器(#2664)是 YT Music 专属:网易侧契约失败落地,与 UI 源门控配套
+    override fun getRadioBuilder(): Flow<Resource<RadioBuilder>> =
+        flow {
+            if (isNetease()) {
+                emit(netease.getRadioBuilder().first())
+            } else {
+                emitAll(youtube.getRadioBuilder())
+            }
+        }
+
+    override fun radioId(
+        seedTokens: List<String>,
+        selectedChipIds: List<String>,
+    ): String? = youtube.radioId(seedTokens, selectedChipIds)
+
+    override suspend fun radioGenres(videoIds: List<String>): List<RadioSeed> = youtube.radioGenres(videoIds)
 
 }

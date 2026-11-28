@@ -319,7 +319,9 @@ enum class AIHost(
     FIREWORKS(OpenAIHost.Fireworks, ""),
     CEREBRAS(OpenAIHost.Cerebras, ""),
     ANTHROPIC(OpenAIHost.Anthropic, ""),
-    ZHIPU(OpenAIHost(baseUrl = ZHIPU_BASE_URL), "glm-4.7-flash"),
+    // companion 常量不能在条目初始化器里引用(uninitialized here),端点字面量就地内联;
+    // ZHIPU_BASE_URL 留在 companion 供外部核对
+    ZHIPU(OpenAIHost(baseUrl = "https://open.bigmodel.cn/api/paas/v4/"), "glm-4.7-flash"),
     ;
 
     companion object {
