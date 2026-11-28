@@ -176,7 +176,8 @@ interface PlaylistRepository {
         videoId: String,
     ): Boolean
 
-    fun getMixedForYou(): Flow<List<PlaylistsResult>?>
+    /** 上游 2.7.0 改 Resource 形(#2944/#1688:YT 拒请求时发 Error 态,混入页不再永久转圈) */
+    fun getMixedForYou(): Flow<Resource<List<PlaylistsResult>>>
 
     fun updateYourYouTubePlaylistTitle(
         playlistId: String,

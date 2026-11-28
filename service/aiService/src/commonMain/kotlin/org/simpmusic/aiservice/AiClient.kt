@@ -73,11 +73,17 @@ class AiClient {
             result
         }
 
-    suspend fun listModels(): Result<List<String>> =
-        runCatching {
-            aiService?.listModels()
-                ?: throw IllegalStateException("AI service is not initialized. Please set host and apiKey.")
+    /** The provider's model IDs for the picker in Settings; a failure means the ID is typed by hand. */
+    suspend fun listModels(): Result<List<String>> {
+        val service = aiService ?: return Result.failure(IllegalStateException("AI service is not initialized. Please set host and apiKey."))
+        return try {
+            Result.success(service.listModels())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
+    }
 
     /** Plain-text completion (generic door — download tag enrichment etc.) */
     suspend fun complete(

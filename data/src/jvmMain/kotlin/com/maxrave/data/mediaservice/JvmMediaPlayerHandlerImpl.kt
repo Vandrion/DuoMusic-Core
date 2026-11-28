@@ -86,6 +86,7 @@ import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.repository.StreamRepository
 import com.maxrave.domain.utils.FilterState
 import com.maxrave.domain.utils.MusicVideoType
+import com.maxrave.domain.utils.REPLAY_MIX_PLAYLIST_ID
 import com.maxrave.domain.utils.Resource
 import com.maxrave.domain.utils.connectArtists
 import com.maxrave.domain.utils.isEndlessQueueId
@@ -971,6 +972,10 @@ class JvmMediaPlayerHandlerImpl(
             }
     }
 
+    /** The queue id the watch-time reports carry: none for the local Replay Mix, a made-up id. */
+    private val reportedPlaylistId: String?
+        get() = queueData.value.data.playlistId?.takeUnless { it == REPLAY_MIX_PLAYLIST_ID }
+
     private fun initPlayback(
         playback: String?,
         atr: String?,
@@ -982,7 +987,7 @@ class JvmMediaPlayerHandlerImpl(
             if (playback != null && atr != null && watchTime != null && cpn != null) {
                 watchTimeList = arrayListOf()
                 streamRepository
-                    .initPlayback(playback, atr, watchTime, cpn, queueData.value.data.playlistId)
+                    .initPlayback(playback, atr, watchTime, cpn, reportedPlaylistId)
                     .collect {
                         if (it.first == 204) {
                             Logger.d("Check initPlayback", "Success")
@@ -1017,7 +1022,7 @@ class JvmMediaPlayerHandlerImpl(
                                                     watchTimeUrl,
                                                     watchTimeList,
                                                     cpn,
-                                                    queueData.value.data.playlistId,
+                                                    reportedPlaylistId,
                                                 ).collect { response ->
                                                     if (response == 204) {
                                                         Logger.d("Check updateWatchTime", "Success")
@@ -1031,7 +1036,7 @@ class JvmMediaPlayerHandlerImpl(
                                                 .updateWatchTimeFull(
                                                     watchTimeUrl,
                                                     cpn,
-                                                    queueData.value.data.playlistId,
+                                                    reportedPlaylistId,
                                                 ).collect { response ->
                                                     if (response == 204) {
                                                         Logger.d("Check updateWatchTimeFull", "Success")
@@ -1612,7 +1617,7 @@ class JvmMediaPlayerHandlerImpl(
         }
     }
 
-    override fun shufflePlaylist(randomTrackIndex: Int) {
+    override fun shufflePlaylist(firstRowId: Int) {
         val playlistId = _queueData.value.data.playlistId ?: return
         val firstPlayedTrack = _queueData.value.data.firstPlayedTrack ?: return
         coroutineScope.launch {
@@ -1626,27 +1631,26 @@ class JvmMediaPlayerHandlerImpl(
                 }
                 addMediaItem(firstPlayedTrack.toGenericMediaItem(), playWhenReady = true)
                 val longId = playlistId.replace(LOCAL_PLAYLIST_ID, "").toLong()
-                val localPlaylist = localPlaylistRepository.getLocalPlaylist(longId).lastOrNull()?.data
-                if (localPlaylist != null) {
-                    Logger.w(TAG, "shufflePlaylist: Local playlist track size ${localPlaylist.tracks?.size}")
-                    val trackCount = localPlaylist.tracks?.size ?: return@launch
-                    val listPosition =
-                        (0 until trackCount).toMutableList().apply {
-                            remove(randomTrackIndex)
-                        }
-                    if (listPosition.isEmpty()) return@launch
-                    listPosition.shuffle()
-                    _queueData.update {
-                        it.copy(
-                            // After shuffle prefix is offset and list position
-                            data =
-                                it.data.copy(
-                                    continuation = "SHUFFLE0_${fromListIntToString(listPosition)}",
-                                ),
-                        )
+                // The playlist's real rows, one per copy of a song, minus the one already playing.
+                // Not positions: they keep a gap after a removal and stop matching `tracks` after a
+                // move, so a list of positions left songs out or played the first one twice.
+                val rowIds =
+                    localPlaylistRepository.getPlaylistRows(longId).map { it.id }.toMutableList().apply {
+                        remove(firstRowId)
                     }
-                    loadMore()
+                Logger.d(TAG, "shufflePlaylist: ${rowIds.size} rows left to shuffle")
+                if (rowIds.isEmpty()) return@launch
+                rowIds.shuffle()
+                _queueData.update {
+                    it.copy(
+                        // After the prefix: the batch offset, then the shuffled row ids
+                        data =
+                            it.data.copy(
+                                continuation = "SHUFFLE0_${fromListIntToString(rowIds)}",
+                            ),
+                    )
                 }
+                loadMore()
             }
         }
     }
@@ -1712,12 +1716,12 @@ class JvmMediaPlayerHandlerImpl(
                         val regex = Regex("(?<=SHUFFLE)\\d+(?=_)")
                         var offset = regex.find(continuation)?.value?.toInt() ?: return@launch
                         val posString = continuation.removePrefix("SHUFFLE${offset}_")
-                        val listPosition = fromStringToListInt(posString) ?: return@launch
-                        val theLastLoad = 50 * (offset + 1) >= listPosition.size
+                        val rowIds = fromStringToListInt(posString) ?: return@launch
+                        val theLastLoad = 50 * (offset + 1) >= rowIds.size
                         localPlaylistRepository
-                            .getPlaylistPairSongByListPosition(
+                            .getPlaylistPairSongByRowIds(
                                 longId,
-                                listPosition.subList(50 * offset, if (theLastLoad) listPosition.size else 50 * (offset + 1)),
+                                rowIds.subList(50 * offset, if (theLastLoad) rowIds.size else 50 * (offset + 1)),
                             ).singleOrNull()
                             ?.let { pair ->
                                 Logger.w("Check loadMore response", pair.size.toString())
@@ -1989,6 +1993,9 @@ class JvmMediaPlayerHandlerImpl(
             reorderShuffledQueue(player.getCurrentMediaTimeLine())
             getNeteaseRadioBatch()
         } else {
+            // YT 分支:以尾曲为种子转 RDAMVM 电台。Replay Mix(RDSIMPMUSICREPLAY,RD 前缀)
+            // 命中上面的 isEndlessRadioQueue 豁免,跑完本地榜单后同样按尾曲形状续电台
+            // (上游 2.7.0 Replay Mix 语义,fork 宽口径天然覆盖)。
             _queueData.update {
                 it.copy(
                     queueState = QueueData.StateSource.STATE_INITIALIZED,
@@ -3045,6 +3052,31 @@ class JvmMediaPlayerHandlerImpl(
     private val saveRecentSongSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private var saveRecentSongLastWrittenSeq = 0L // 仅 mutex 内读写
 
+    /**
+     * The queue in the playlist's own order, for saving. With shuffle on, listTracks follows the
+     * shuffled order (reorderShuffledQueue), and saving it that way froze one shuffle: the next launch
+     * restored the queue with shuffle off (shuffle is only remembered with Save playback state on) and
+     * played that shuffle again, in the same order every day (#2814). Kept as it is whenever a track
+     * is not the one the player holds at its unshuffled position: right after shuffle is toggled or a
+     * row is moved, listTracks and the player's order are briefly out of step.
+     */
+    private fun inPlaylistOrder(tracks: List<Track>): List<Track> {
+        if (!player.shuffleModeEnabled || tracks.size != player.mediaItemCount) return tracks
+        val original = arrayOfNulls<Track>(tracks.size)
+        try {
+            tracks.forEachIndexed { shuffled, track ->
+                val index = player.getUnshuffledIndex(shuffled)
+                if (index !in original.indices || original[index] != null) return tracks
+                if (player.getMediaItemAt(index)?.mediaId != track.videoId) return tracks
+                original[index] = track
+            }
+        } catch (e: IndexOutOfBoundsException) {
+            // Desktop reads the player's lists from another thread; one changing mid-read is "out of step" too.
+            return tracks
+        }
+        return original.filterNotNull()
+    }
+
     override fun mayBeSaveRecentSong(runBlocking: Boolean) {
         val seq = saveRecentSongSeq.incrementAndGet()
         // player/当前曲状态先在调用线程读(ExoPlayer 非线程安全;位置与曲 id 相邻
@@ -3094,7 +3126,14 @@ class JvmMediaPlayerHandlerImpl(
                         )
                             Logger.d("Check saved", savedTitle)
                             Logger.w("SimpleMediaServiceHandler", "Check recover queue size: ${snapshotTracks.size}")
-                            songRepository.recoverQueue(ArrayList(snapshotTracks))
+                            // 上游 #2814:随机开着时 listTracks 是洗牌后的顺序,照存会把一次
+                            // 洗牌冻结(重启恢复关随机重放同一洗牌序)。对快照还原歌单原序;
+                            // IO 线程读 player 状态包 runCatching,任何异常按原样保存
+                            songRepository.recoverQueue(
+                                ArrayList(
+                                    runCatching { inPlaylistOrder(snapshotTracks) }.getOrDefault(snapshotTracks),
+                                ),
+                            )
                             saveRecentSongLastWrittenSeq = seq
                         }
                     }

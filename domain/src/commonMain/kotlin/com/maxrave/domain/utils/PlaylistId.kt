@@ -63,3 +63,14 @@ fun String.isEndlessRadioQueueId(): Boolean =
         startsWith(NETEASE_ARTIST_RADIO_PLAYLIST_ID_PREFIX) ||
         startsWith(NETEASE_RADIO_PLAYLIST_ID_PREFIX) ||
         removePrefix("VL").isEndlessQueueId()
+
+/**
+ * The queue id of the local Replay Mix: the songs played most in the last week, then the last
+ * month, built on the device. It is never a YouTube id and must never be sent to YouTube.
+ *
+ * It starts with `RD` so [isEndlessQueueId] calls it what it is, a radio: the players extend it with
+ * the radio of its last track once the list runs out, whether or not Endless queue is on. The
+ * fork's wider [isEndlessRadioQueueId] catches it the same way, so the endless hook keeps feeding
+ * it — by tail-song id shape, which routes YT tails to the YT radio and Netease tails to simiSong.
+ */
+const val REPLAY_MIX_PLAYLIST_ID = "RDSIMPMUSICREPLAY"

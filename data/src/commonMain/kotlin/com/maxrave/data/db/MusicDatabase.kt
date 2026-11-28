@@ -13,6 +13,7 @@ import com.maxrave.domain.data.entities.ArtistMotionEntity
 import com.maxrave.domain.data.entities.AutoEqCurveEntity
 import com.maxrave.domain.data.entities.AutoEqEntryEntity
 import com.maxrave.domain.data.entities.AutoEqIndexMetaEntity
+import com.maxrave.domain.data.entities.DeletedLyricsEntity
 import com.maxrave.domain.data.entities.EpisodeEntity
 import com.maxrave.domain.data.entities.FollowedArtistSingleAndAlbum
 import com.maxrave.domain.data.entities.GoogleAccountEntity
@@ -43,7 +44,7 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         NotificationEntity::class, TranslatedLyricsEntity::class, PodcastsEntity::class, EpisodeEntity::class,
         YourYouTubePlaylistList::class, PlaybackEventEntity::class, EventArtistEntity::class,
         AutoEqEntryEntity::class, AutoEqIndexMetaEntity::class, AutoEqCurveEntity::class,
-        ArtistMotionEntity::class, SyncChangeEntity::class,
+        ArtistMotionEntity::class, SyncChangeEntity::class, DeletedLyricsEntity::class,
     ],
     exportSchema = true,
     autoMigrations = [
@@ -127,6 +128,10 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         // number, different schema — so it is renumbered to 34 here; our v28 history stays
         // frozen for fork users. Only additions, so Room generates the migration itself.
         AutoMigration(33, 34),
+        // 35 adds deleted_lyrics (删歌词本地拒收名单,#2959):一个新表无其他变更。
+        // Upstream shipped this as their v29 — same number, different schema — so it is
+        // renumbered to 35 here; our v29 history stays frozen for fork users.
+        AutoMigration(34, 35),
     ],
     version = 34,
 )

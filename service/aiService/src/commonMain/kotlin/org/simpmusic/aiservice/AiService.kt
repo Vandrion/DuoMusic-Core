@@ -7,7 +7,6 @@ import com.aallam.openai.api.model.ModelId
 import com.aallam.openai.client.OpenAI
 import com.aallam.openai.client.OpenAIConfig
 import com.aallam.openai.client.OpenAIHost
-import com.aallam.openai.client.OpenAIHost.Companion.Gemini
 import com.maxrave.domain.data.model.metadata.Line
 import com.maxrave.domain.data.model.metadata.Lyrics
 import com.maxrave.domain.data.model.taste.TasteException
@@ -16,6 +15,9 @@ import com.maxrave.domain.data.model.taste.TasteReading
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlin.time.Duration.Companion.minutes
 
 class AiService(
@@ -32,63 +34,38 @@ class AiService(
             explicitNulls = false
         }
     private val openAI: OpenAI by lazy {
-        when (aiHost) {
-            AIHost.GEMINI -> {
-                OpenAI(host = Gemini, token = apiKey, timeout = REQUEST_TIMEOUT)
-            }
-
-            AIHost.OPENAI -> {
-                OpenAI(token = apiKey, timeout = REQUEST_TIMEOUT)
-            }
-
-            AIHost.DEEPSEEK -> {
-                OpenAI(
-                    config =
-                        OpenAIConfig(
-                            token = apiKey,
-                            host = OpenAIHost(baseUrl = AIHost.DEEPSEEK_BASE_URL),
-                            // 2026-10-29 实测:漏传落在库默认 socket 30s——推理模型整首歌
-                            // 歌词思考超 30s 即 Socket timeout,Zhipu 线每次必炸
-                            timeout = REQUEST_TIMEOUT,
-                        ),
+        // 上游 presetHost 架构(9 家预设供应商各带库端点),Zhipu 的端点以
+        // AIHost.ZHIPU 的 presetHost 形式并进同一机制;2 分钟 socket 超时
+        // 是 2026-10-29 实测定案,推理模型整首歌歌词思考超 30s 库默认必炸
+        val presetHost = aiHost.presetHost
+        if (presetHost != null) {
+            OpenAI(host = presetHost, token = apiKey, timeout = REQUEST_TIMEOUT)
+        } else {
+            val baseUrl = customBaseUrl ?: "https://api.openai.com/v1/"
+            val config =
+                OpenAIConfig(
+                    token = apiKey,
+                    timeout = REQUEST_TIMEOUT,
+                    host = OpenAIHost(baseUrl = baseUrl),
+                    headers = customHeaders ?: emptyMap(),
                 )
-            }
-
-            AIHost.ZHIPU -> {
-                OpenAI(
-                    config =
-                        OpenAIConfig(
-                            token = apiKey,
-                            host = OpenAIHost(baseUrl = AIHost.ZHIPU_BASE_URL),
-                            timeout = REQUEST_TIMEOUT,
-                        ),
-                )
-            }
-
-            AIHost.CUSTOM_OPENAI -> {
-                val baseUrl = customBaseUrl ?: "https://api.openai.com/v1/"
-                val config =
-                    OpenAIConfig(
-                        token = apiKey,
-                        timeout = REQUEST_TIMEOUT,
-                        host = OpenAIHost(baseUrl = baseUrl),
-                        headers = customHeaders ?: emptyMap(),
-                    )
-                OpenAI(config)
-            }
+            OpenAI(config)
         }
     }
 
+    // A preset provider has no default model: Settings marks its model ID as required, and a
+    // request without one is reported as setup the user still has to finish.
     private val model by lazy {
         if (!customModelId.isNullOrEmpty()) {
             ModelId(customModelId)
         } else {
-            ModelId(aiHost.defaultModelId)
+            // fork:有实测默认档的供应商(GEMINI/OPENAI/DEEPSEEK/ZHIPU/CUSTOM_OPENAI,
+            // 2026-10-29 用户定案"各家默认=最新线里最便宜的一档")给默认;上游新增的
+            // 预设供应商无默认——保持上游语义,Settings 要求手选模型后才可用
+            aiHost.defaultModelId.takeIf { it.isNotEmpty() }?.let { ModelId(it) }
+                ?: throw TasteException(TasteException.Kind.NOT_CONFIGURED, message = "No model ID set for ${aiHost.name}")
         }
     }
-
-    /** Lists model IDs exposed by the current host's OpenAI-compatible `GET /models` endpoint. */
-    suspend fun listModels(): List<String> = openAI.models().map { it.id.id }.sorted()
 
     /**
      * Plain-text completion — the generic door for callers that are not lyrics translation
@@ -116,6 +93,18 @@ class AiService(
             ?.takeIf { it.isNotEmpty() }
             ?: throw IllegalStateException("No response from AI")
     }
+
+    /**
+     * The provider's model IDs, sorted, from its OpenAI-style `GET /models`. Throws when the provider
+     * has no such endpoint or answers in another shape; Settings then asks for the ID by hand.
+     * Gemini names its models `models/gemini-…` while requests use the bare ID, so the prefix goes.
+     */
+    suspend fun listModels(): List<String> =
+        openAI
+            .models()
+            .map { if (aiHost == AIHost.GEMINI) it.id.id.removePrefix("models/") else it.id.id }
+            .distinct()
+            .sorted()
 
     /**
      * One reading of the listener's taste from [input].
@@ -180,7 +169,9 @@ class AiService(
                 // 自定义 OpenAI 兼容端点普遍不收 json_schema(DeepSeek 实测回
                 // "This response_format type is unavailable now",用户日志连续 6 天
                 // 每首歌词都撞),格式约束由 system prompt 承担,下方解析本就按
-                // fence/裸 JSON 两形容错,不需要 schema 兜底
+                // fence/裸 JSON 两形容错,不需要 schema 兜底。上游 2.7.0 的
+                // responseFormat=translationFormat 分供应商路由方案不采纳(fork 侧
+                // CUSTOM_OPENAI 用户面更广,裸发路径已全供应商实测可用)
                 messages {
                     system {
                         content =
@@ -194,7 +185,7 @@ class AiService(
                             "- When translating: keep ALL keys exactly the same, output MUST have the EXACT same number of entries as the input, do NOT merge/split/add/remove any entries, and preserve the song's meaning, tone, and emotion.\n" +
                             "\n" +
                             "OUTPUT:\n" +
-                            "- A JSON object with the \"translations\" field containing the same keys mapped to translated values (or an empty object when the input is already in the target language)."
+                            translationOutputInstructions
                     }
                     user {
                         content {
@@ -220,8 +211,7 @@ class AiService(
                 ?.firstOrNull()
                 ?.value ?: jsonContent
         val cleanedJson = jsonData.replace("```json", "").replace("```", "")
-        val translationResponse = json.decodeFromString<TranslationResponse>(cleanedJson)
-        val translatedMap = translationResponse.translations
+        val translatedMap = parseTranslations(cleanedJson)
         if (translatedMap.isEmpty()) {
             throw IllegalStateException(
                 "Input lyrics are already in the target language ($targetLanguage). Translation aborted.",
@@ -256,6 +246,41 @@ class AiService(
         )
     }
 
+    /**
+     * The OUTPUT part of the translation prompt. The bare-send path (no responseFormat) keeps the
+     * reply an ordinary "translations" map either way; [parseTranslations] reads it leniently.
+     */
+    private val translationOutputInstructions: String
+        get() =
+            "- A JSON object with the \"translations\" field containing the same keys mapped to translated values " +
+                "(or an empty object when the input is already in the target language).\n" +
+                "- Example: {\"translations\": {\"0\": \"First line\", \"2\": \"Third line\"}}"
+
+    /**
+     * The `translations` of a reply as line index → text: an object of them (the open schema and
+     * `json_object`), or the list of key/value pairs the strict schema asks for.
+     */
+    private fun parseTranslations(raw: String): Map<String, String> =
+        when (val translations = (json.parseToJsonElement(raw) as? JsonObject)?.get("translations")) {
+            is JsonObject -> {
+                translations.mapNotNull { (key, value) -> (value as? JsonPrimitive)?.content?.let { key to it } }.toMap()
+            }
+
+            is JsonArray -> {
+                translations
+                    .mapNotNull { item ->
+                        val pair = item as? JsonObject ?: return@mapNotNull null
+                        val key = (pair["key"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                        val value = (pair["value"] as? JsonPrimitive)?.content ?: return@mapNotNull null
+                        key to value
+                    }.toMap()
+            }
+
+            else -> {
+                emptyMap()
+            }
+        }
+
     companion object {
         /**
          * How long a request may go without a byte coming back. The library's default is 30 s,
@@ -267,29 +292,39 @@ class AiService(
     }
 }
 
-@kotlinx.serialization.Serializable
-data class TranslationResponse(
-    val translations: Map<String, String> = emptyMap(),
-)
-
+/**
+ * The AI provider. The stored setting is the entry's name in lower case ("gemini", "custom_openai",
+ * "openrouter"…), so a new entry needs no mapping of its own. [presetHost] is the library's preset
+ * for that provider; [CUSTOM_OPENAI] takes the base URL and headers from Settings instead, and
+ * [ZHIPU] carries the fork's BigModel endpoint as its preset.
+ */
 enum class AIHost(
-    /** Fallback model when the user has not set a custom model ID. */
+    internal val presetHost: OpenAIHost?,
+    /** Fallback model when the user has not set a custom model ID; empty = Settings must pick one. */
     val defaultModelId: String,
 ) {
-    // 各家默认=当前最新线里最便宜的一档(2026-10-29 用户定案,对齐各家 /models 列表):
-    // DeepSeek API 实际 advertise deepseek-v4-pro/deepseek-flash(一键获取实证),
-    // flash 档最便宜(~$0.15/$0.60 每百万 tokens off-peak);GPT-6 Luna $0.10/$0.50
-    // 为 OpenAI 当下最低价;Gemini 最新代 lite 档;智谱 glm-4.7-flash 免费(并发 1)
-    GEMINI("gemini-3.5-flash-lite"),
-    OPENAI("gpt-6-luna"),
-    DEEPSEEK("deepseek-flash"),
-    ZHIPU("glm-4.7-flash"),
-    CUSTOM_OPENAI("gpt-6-luna"),
+    // fork:有实测默认档的供应商给默认(2026-10-29 用户定案"各家默认=最新线里最便宜的一档",
+    // 对齐各家 /models 列表:DeepSeek flash 档 ~$0.15/$0.60 off-peak,GPT-6 Luna $0.10/$0.50,
+    // Gemini 最新代 lite 档,智谱 glm-4.7-flash 免费);上游 2.7.0 新增的预设供应商无实测
+    // 默认档,空串=Settings 必须从该供应商 /models 列表手选后才可用(上游语义)
+    GEMINI(OpenAIHost.Gemini, "gemini-3.5-flash-lite"),
+    OPENAI(OpenAIHost.OpenAI, "gpt-6-luna"),
+    CUSTOM_OPENAI(null, "gpt-6-luna"),
+    OPENROUTER(OpenAIHost.OpenRouter, ""),
+    GROQ(OpenAIHost.Groq, ""),
+    DEEPSEEK(OpenAIHost.DeepSeek, "deepseek-flash"),
+    MISTRAL(OpenAIHost.Mistral, ""),
+    XAI(OpenAIHost.XAI, ""),
+    TOGETHER(OpenAIHost.Together, ""),
+    FIREWORKS(OpenAIHost.Fireworks, ""),
+    CEREBRAS(OpenAIHost.Cerebras, ""),
+    ANTHROPIC(OpenAIHost.Anthropic, ""),
+    ZHIPU(OpenAIHost(baseUrl = ZHIPU_BASE_URL), "glm-4.7-flash"),
     ;
 
     companion object {
-        /** OpenAI-compatible endpoint of DeepSeek. */
-        const val DEEPSEEK_BASE_URL: String = "https://api.deepseek.com/v1/"
+        /** The entry a stored provider setting names; Gemini when it names none. */
+        fun fromSetting(provider: String): AIHost = entries.firstOrNull { it.name.equals(provider, ignoreCase = true) } ?: GEMINI
 
         /** OpenAI-compatible endpoint of Zhipu (智谱) BigModel. */
         const val ZHIPU_BASE_URL: String = "https://open.bigmodel.cn/api/paas/v4/"
