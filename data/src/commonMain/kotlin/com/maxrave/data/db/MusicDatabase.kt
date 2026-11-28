@@ -134,7 +134,7 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         AutoMigration(34, 35),
 
     ],
-    version = 34,
+    version = 35, // 真实哈希重导轮:占位哈希不能进生成代码(升级撞 room_master 校验)
 )
 @TypeConverters(Converters::class)
 abstract class MusicDatabase : RoomDatabase() {
