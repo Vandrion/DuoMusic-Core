@@ -1194,10 +1194,12 @@ class NeteaseRepositoryImpl(
      * UI 在其上叠印云朵图标(2026-10-10 用户澄清:照红心歌单做法,图标印在
      * 歌曲封面上,不是换牌面);null cover=空云盘/第一首无封面(退蓝底白云牌面)。
      */
-    suspend fun getCloudDiskEntryInfo(): Pair<String?, Int>? =
+    suspend fun getCloudDiskEntryInfo(): Pair<List<String>, Int>? =
         withContext(Dispatchers.IO) {
-            client.cloudDiskFiles(limit = 1).getOrNull()
-                ?.let { page -> page.files.firstOrNull()?.song?.coverUrl to page.totalCount }
+            client.cloudDiskFiles(limit = 3).getOrNull()
+                ?.let { page ->
+                    page.files.mapNotNull { it.song?.coverUrl } to page.totalCount
+                }
         }
 
     /** 删除云盘歌曲(/cloud/del,不可逆;UI 层负责强确认) */
@@ -2037,9 +2039,9 @@ class NeteaseRepositoryImpl(
         }
 
     /** 收藏的 MV 概要(库页行):总数+首条封面;null=拉取失败/未登录空集 */
-    suspend fun getMvSublistSummary(): Pair<Int, String?>? =
-        client.mvSublist(limit = 1, offset = 0).getOrNull()
-            ?.let { sub -> sub.count to sub.mvs.firstOrNull()?.coverUrl }
+    suspend fun getMvSublistSummary(): Pair<Int, List<String>>? =
+        client.mvSublist(limit = 3, offset = 0).getOrNull()
+            ?.let { sub -> sub.count to sub.mvs.mapNotNull { it.coverUrl } }
 
     /** 收藏/取消收藏 MV(播放页红心对 MV 的语义=mv/sub;未登录服务端拒绝→false) */
     suspend fun subscribeMv(
