@@ -11,11 +11,9 @@ import com.maxrave.data.repository.ArtistRepositoryImpl
 import com.maxrave.data.repository.AutoEqRepositoryImpl
 import com.maxrave.data.lyrics.LyricsRomanizerRepositoryImpl
 import com.maxrave.data.repository.CommonRepositoryImpl
-import com.maxrave.data.repository.DiscordRepositoryImpl
 import com.maxrave.data.repository.HomeRepositoryImpl
 import com.maxrave.data.repository.SourceRoutingHomeRepository
 import com.maxrave.data.repository.SourceRoutingSearchRepository
-import com.maxrave.data.repository.ImportRepositoryImpl
 import com.maxrave.data.repository.LocalPlaylistRepositoryImpl
 import com.maxrave.data.repository.LyricsCanvasRepositoryImpl
 import com.maxrave.data.repository.PlaylistRepositoryImpl
@@ -32,9 +30,7 @@ import com.maxrave.domain.repository.ArtistRepository
 import com.maxrave.domain.repository.AutoEqRepository
 import com.maxrave.domain.repository.LyricsRomanizerRepository
 import com.maxrave.domain.repository.CommonRepository
-import com.maxrave.domain.repository.DiscordRepository
 import com.maxrave.domain.repository.HomeRepository
-import com.maxrave.domain.repository.ImportRepository
 import com.maxrave.domain.repository.LocalPlaylistRepository
 import com.maxrave.domain.repository.LyricsCanvasRepository
 import com.maxrave.domain.repository.PlaylistRepository
@@ -78,10 +74,6 @@ val repositoryModule =
         }
 
         // At start: a Full build drops the token kizzy's login left behind as soon as it launches.
-        single<DiscordRepository>(createdAtStart = true) {
-            DiscordRepositoryImpl(get())
-        }
-
         // Lazy for the same reason its client is: the picker is the only thing that wants it.
         single<AutoEqRepository> {
             AutoEqRepositoryImpl(get(), get())
@@ -102,10 +94,6 @@ val repositoryModule =
         }
         single<HomeRepository>(createdAtStart = true) {
             SourceRoutingHomeRepository(get(), get(), get())
-        }
-
-        single<ImportRepository>(createdAtStart = true) {
-            ImportRepositoryImpl(get())
         }
 
         single<LocalPlaylistRepository>(createdAtStart = true) {

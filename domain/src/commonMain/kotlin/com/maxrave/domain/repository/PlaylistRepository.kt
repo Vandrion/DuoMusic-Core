@@ -3,7 +3,6 @@ package com.maxrave.domain.repository
 import com.maxrave.domain.data.entities.ArtistEntity
 import com.maxrave.domain.data.entities.PlaylistEntity
 import com.maxrave.domain.data.entities.SongEntity
-import com.maxrave.domain.data.entities.YourYouTubePlaylistList
 import com.maxrave.domain.data.model.browse.playlist.PlaylistBrowse
 import com.maxrave.domain.data.model.searchResult.albums.AlbumsResult
 import com.maxrave.domain.data.model.searchResult.playlists.PlaylistsResult
@@ -183,15 +182,6 @@ interface PlaylistRepository {
         playlistId: String,
         newTitle: String,
     ): Flow<Resource<String>>
-
-    suspend fun insertYourYouTubePlaylist(yourYouTubePlaylist: YourYouTubePlaylistList)
-
-    /**
-     * @param emailPageId = $email_$pageId
-     */
-    fun getYourYouTubePlaylistList(emailPageId: String): Flow<YourYouTubePlaylistList?>
-
-    suspend fun deleteAllYourYouTubePlaylist()
 
     /**
      * @return Country Code -> YouTube Music Playlist ID

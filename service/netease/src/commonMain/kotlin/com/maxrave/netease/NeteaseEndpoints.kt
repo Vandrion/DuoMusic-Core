@@ -2337,13 +2337,6 @@ suspend fun NeteaseClient.mvDetail(mvid: Long): Result<NeteaseMvDetail> =
         )
     }
 
-/** /api/personalized/mv:个性化 MV 推荐(主页货架;匿名回编辑推荐) */
-suspend fun NeteaseClient.personalizedMv(): Result<List<NeteaseMv>> =
-    runCatching {
-        val body = callApi("/personalized/mv", emptyMap())
-        body.array("result")?.mapNotNull { (it as? JsonObject)?.toMv() } ?: emptyList()
-    }
-
 /** /api/mv/first:最新 MV 分页(area 空串=全部) */
 suspend fun NeteaseClient.mvFirst(
     limit: Int = 30,

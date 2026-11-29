@@ -101,7 +101,6 @@ import com.maxrave.netease.mvSub
 import com.maxrave.netease.mvFirst
 import com.maxrave.netease.mvSublist
 import com.maxrave.netease.mvToplist
-import com.maxrave.netease.personalizedMv
 import com.maxrave.netease.likeSong
 import com.maxrave.netease.lyric
 import com.maxrave.netease.model.NeteaseAccount
@@ -2008,10 +2007,6 @@ class NeteaseRepositoryImpl(
         val id = songId.toLongOrNull() ?: return null
         return client.songDetail(listOf(id)).getOrNull()?.firstOrNull()?.mvId
     }
-
-    /** 个性化 MV(编辑推荐,探针实证每日仅 2-3 条;主页已换 latest 数据源,端点保留备用) */
-    suspend fun getPersonalizedMvs(): Result<List<Track>> =
-        client.personalizedMv().map { list -> list.map { it.toMvTrack() } }
 
     /** 最新 MV(mv/first,主页货架):无 offset 分页,一次 30 条封顶 */
     suspend fun getMvFirst(): Result<List<Track>> =
