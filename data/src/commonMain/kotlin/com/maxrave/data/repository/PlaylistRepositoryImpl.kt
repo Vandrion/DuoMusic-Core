@@ -15,7 +15,6 @@ import com.maxrave.domain.data.model.searchResult.albums.AlbumsResult
 import com.maxrave.domain.data.entities.PlaylistEntity
 import com.maxrave.domain.data.entities.SetVideoIdEntity
 import com.maxrave.domain.data.entities.SongEntity
-import com.maxrave.domain.data.entities.YourYouTubePlaylistList
 import com.maxrave.domain.data.model.browse.album.Track
 import com.maxrave.domain.data.model.browse.playlist.Author
 import com.maxrave.domain.data.model.browse.playlist.PlaylistBrowse
@@ -743,18 +742,6 @@ internal class PlaylistRepositoryImpl(
                     }
                     if (listItem.isNotEmpty()) {
                         emit(listItem)
-                        val account = localDataSource.getUsedGoogleAccount()
-                        val isNeeded =
-                            dataStoreManager.keepYouTubePlaylistOffline.first() == DataStoreManager.TRUE &&
-                                dataStoreManager.loggedIn.first() == DataStoreManager.TRUE && account != null
-                        if (isNeeded) {
-                            insertYourYouTubePlaylist(
-                                YourYouTubePlaylistList(
-                                    emailPageId = "${account.email}_${account.pageId ?: ""}",
-                                    listBrowseIds = listItem.map { it.browseId },
-                                ),
-                            )
-                        }
                     } else {
                         // 续页走完后仍空=真空账号,同首屏口径 emit 空列表
                         emit(emptyList())
@@ -765,43 +752,7 @@ internal class PlaylistRepositoryImpl(
                     }
                     Logger.e("Library", "Error: ${e.message}")
                     e.printStackTrace()
-                    val account = localDataSource.getUsedGoogleAccount()
-                    val isNeeded =
-                        dataStoreManager.keepYouTubePlaylistOffline.first() == DataStoreManager.TRUE &&
-                            dataStoreManager.loggedIn.first() == DataStoreManager.TRUE && account != null
-                    if (isNeeded) {
-                        val list =
-                            getYourYouTubePlaylistList("${account.email}_${account.pageId ?: ""}")
-                                .lastOrNull()
-                        if (list != null) {
-                            emit(
-                                list.listBrowseIds.mapNotNull { id ->
-                                    getPlaylist(id).lastOrNull()?.let {
-                                        PlaylistsResult(
-                                            author = it.author ?: "",
-                                            browseId = it.id,
-                                            category = "",
-                                            itemCount = "${ it.trackCount }",
-                                            resultType = "",
-                                            thumbnails =
-                                                listOf(
-                                                    Thumbnail(
-                                                        width = 544,
-                                                        url = it.thumbnails,
-                                                        height = 544,
-                                                    ),
-                                                ),
-                                            title = it.title,
-                                        )
-                                    }
-                                },
-                            )
-                        } else {
-                            emit(null)
-                        }
-                    } else {
-                        emit(null)
-                    }
+                    emit(null)
                 }
         }.flowOn(Dispatchers.IO)
 
@@ -1126,21 +1077,6 @@ internal class PlaylistRepositoryImpl(
                 }.onFailure {
                     emit(Resource.Error<String>(it.message ?: "Unknown error"))
                 }
-        }.flowOn(Dispatchers.IO)
-
-    override suspend fun insertYourYouTubePlaylist(yourYouTubePlaylist: YourYouTubePlaylistList) =
-        withContext(Dispatchers.IO) {
-            localDataSource.insertYourYouTubePlaylist(yourYouTubePlaylist)
-        }
-
-    override suspend fun deleteAllYourYouTubePlaylist() =
-        withContext(Dispatchers.IO) {
-            localDataSource.deleteAllYourYouTubePlaylist()
-        }
-
-    override fun getYourYouTubePlaylistList(emailPageId: String): Flow<YourYouTubePlaylistList?> =
-        flow {
-            emit(localDataSource.getYourYouTubePlaylistList(emailPageId))
         }.flowOn(Dispatchers.IO)
 
     override fun getChartPlaylist(): Flow<Resource<List<ChartItem>>> =

@@ -12,7 +12,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.maxrave.common.SELECTED_LANGUAGE
 import com.maxrave.common.SUPPORTED_LANGUAGE
 import com.maxrave.common.SponsorBlockType
-import com.maxrave.domain.data.model.discord.DiscordSession
 import com.maxrave.domain.data.model.network.ProxyConfiguration
 import com.maxrave.domain.data.player.ReverbPreset
 import com.maxrave.domain.data.player.EightDDirection
@@ -1596,25 +1595,6 @@ internal class DataStoreManagerImpl(
         }
     }
 
-    override val keepYouTubePlaylistOffline: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[KEEP_YOUTUBE_PLAYLIST_OFFLINE] ?: FALSE
-        }
-
-    override suspend fun setKeepYouTubePlaylistOffline(keep: Boolean) {
-        withContext(dataStoreDispatcher) {
-            if (keep) {
-                settingsDataStore.edit { settings ->
-                    settings[KEEP_YOUTUBE_PLAYLIST_OFFLINE] = TRUE
-                }
-            } else {
-                settingsDataStore.edit { settings ->
-                    settings[KEEP_YOUTUBE_PLAYLIST_OFFLINE] = FALSE
-                }
-            }
-        }
-    }
-
     override val combineLocalAndYouTubeLiked: Flow<String> =
         settingsDataStore.data.map { preferences ->
             preferences[COMBINE_LOCAL_AND_YOUTUBE_LIKED] ?: TRUE
@@ -2116,65 +2096,6 @@ internal class DataStoreManagerImpl(
         }
     }
 
-    override val discordToken: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[DISCORD_TOKEN] ?: ""
-        }
-
-    override suspend fun setDiscordToken(token: String) {
-        withContext(dataStoreDispatcher) {
-            settingsDataStore.edit { settings ->
-                settings[DISCORD_TOKEN] = token
-            }
-        }
-        Logger.i("Auth", if (token.isEmpty()) "Discord: token cleared" else "Discord: token saved")
-    }
-
-    override val discordSession: Flow<DiscordSession?> =
-        settingsDataStore.data.map { preferences ->
-            val accessToken = preferences[DISCORD_ACCESS_TOKEN]
-            val refreshToken = preferences[DISCORD_REFRESH_TOKEN]
-            if (accessToken.isNullOrEmpty() || refreshToken.isNullOrEmpty()) {
-                null
-            } else {
-                DiscordSession(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    expiresAtMs = preferences[DISCORD_TOKEN_EXPIRES_AT] ?: 0L,
-                )
-            }
-        }
-
-    override suspend fun setDiscordSession(session: DiscordSession?) {
-        withContext(Dispatchers.IO) {
-            settingsDataStore.edit { settings ->
-                if (session == null) {
-                    settings.remove(DISCORD_ACCESS_TOKEN)
-                    settings.remove(DISCORD_REFRESH_TOKEN)
-                    settings.remove(DISCORD_TOKEN_EXPIRES_AT)
-                } else {
-                    settings[DISCORD_ACCESS_TOKEN] = session.accessToken
-                    settings[DISCORD_REFRESH_TOKEN] = session.refreshToken
-                    settings[DISCORD_TOKEN_EXPIRES_AT] = session.expiresAtMs
-                }
-            }
-        }
-        Logger.i("Auth", if (session == null) "Discord: OAuth session cleared" else "Discord: OAuth session saved")
-    }
-
-    override val richPresenceEnabled: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[RICH_PRESENCE] ?: FALSE
-        }
-
-    override suspend fun setRichPresenceEnabled(enabled: Boolean) {
-        withContext(dataStoreDispatcher) {
-            settingsDataStore.edit { settings ->
-                settings[RICH_PRESENCE] = if (enabled) TRUE else FALSE
-            }
-        }
-    }
-
     override val lastfmSessionKey: Flow<String> =
         settingsDataStore.data.map { preferences ->
             preferences[LASTFM_SESSION_KEY] ?: ""
@@ -2414,7 +2335,6 @@ internal class DataStoreManagerImpl(
         val PROXY_USERNAME = stringPreferencesKey("proxy_username")
         val PROXY_PASSWORD = stringPreferencesKey("proxy_password")
         val ENDLESS_QUEUE = stringPreferencesKey("endless_queue")
-        val KEEP_YOUTUBE_PLAYLIST_OFFLINE = stringPreferencesKey("keep_youtube_playlist_offline")
         val COMBINE_LOCAL_AND_YOUTUBE_LIKED = stringPreferencesKey("combine_local_and_youtube_liked")
         val YOUTUBE_COLLECTION_SYNC = stringPreferencesKey("youtube_collection_sync")
         val SHOULD_SHOW_LOG_IN_REQUIRED_ALERT = stringPreferencesKey("should_show_log_in_required_alert")
@@ -2446,11 +2366,6 @@ internal class DataStoreManagerImpl(
 
         val EXPLICIT_CONTENT_ENABLED = stringPreferencesKey("explicit_content_enabled")
 
-        val DISCORD_TOKEN = stringPreferencesKey("discord_token")
-        val DISCORD_ACCESS_TOKEN = stringPreferencesKey("discord_access_token")
-        val DISCORD_REFRESH_TOKEN = stringPreferencesKey("discord_refresh_token")
-        val DISCORD_TOKEN_EXPIRES_AT = longPreferencesKey("discord_token_expires_at")
-        val RICH_PRESENCE = stringPreferencesKey("rich_presence")
 
         val LASTFM_SESSION_KEY = stringPreferencesKey("lastfm_session_key")
         val LASTFM_USERNAME = stringPreferencesKey("lastfm_username")

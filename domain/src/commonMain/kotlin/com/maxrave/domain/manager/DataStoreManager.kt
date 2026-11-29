@@ -1,6 +1,5 @@
 package com.maxrave.domain.manager
 
-import com.maxrave.domain.data.model.discord.DiscordSession
 import com.maxrave.domain.data.model.network.ProxyConfiguration
 import com.maxrave.domain.data.player.EightDDirection
 import com.maxrave.domain.data.player.ReverbPreset
@@ -542,10 +541,6 @@ interface DataStoreManager {
 
     suspend fun setEndlessQueue(endlessQueue: Boolean)
 
-    val keepYouTubePlaylistOffline: Flow<String>
-
-    suspend fun setKeepYouTubePlaylistOffline(keep: Boolean)
-
     val combineLocalAndYouTubeLiked: Flow<String>
 
     suspend fun setCombineLocalAndYouTubeLiked(combine: Boolean)
@@ -778,19 +773,6 @@ interface DataStoreManager {
     val explicitContentEnabled: Flow<String>
 
     suspend fun setExplicitContentEnabled(enabled: Boolean)
-
-    val discordToken: Flow<String>
-
-    suspend fun setDiscordToken(token: String)
-
-    /** The OAuth login used by Full builds; null when logged out. */
-    val discordSession: Flow<DiscordSession?>
-
-    suspend fun setDiscordSession(session: DiscordSession?)
-
-    val richPresenceEnabled: Flow<String>
-
-    suspend fun setRichPresenceEnabled(enabled: Boolean)
 
     /** Last.fm session key. Has no expiry — it stays valid until the user revokes it on last.fm. */
     val lastfmSessionKey: Flow<String>

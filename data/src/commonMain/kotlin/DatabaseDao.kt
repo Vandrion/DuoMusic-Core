@@ -31,7 +31,6 @@ import com.maxrave.domain.data.entities.SetVideoIdEntity
 import com.maxrave.domain.data.entities.SongEntity
 import com.maxrave.domain.data.entities.SongInfoEntity
 import com.maxrave.domain.data.entities.TranslatedLyricsEntity
-import com.maxrave.domain.data.entities.YourYouTubePlaylistList
 import com.maxrave.domain.data.entities.analytics.EventArtistEntity
 import com.maxrave.domain.data.entities.analytics.PlaybackEventEntity
 import com.maxrave.domain.data.entities.analytics.query.DecadeCount
@@ -1351,16 +1350,6 @@ interface DatabaseDao {
     // Delete methods
     @Query("DELETE FROM podcast_table WHERE podcastId = :podcastId")
     suspend fun deletePodcast(podcastId: String): Int
-
-    // Your YouTube Playlist list
-    @Insert(onConflict = REPLACE)
-    suspend fun insertYourYouTubePlaylist(yourYouTubePlaylist: YourYouTubePlaylistList)
-
-    @Query("SELECT * FROM your_youtube_playlist_list WHERE emailPageId = :emailPageId LIMIT 1")
-    suspend fun getYourYouTubePlaylistList(emailPageId: String): YourYouTubePlaylistList?
-
-    @Query("DELETE FROM your_youtube_playlist_list")
-    suspend fun deleteAllYourYouTubePlaylist()
 
     // Playback Event
     @Insert(onConflict = OnConflictStrategy.ABORT)
