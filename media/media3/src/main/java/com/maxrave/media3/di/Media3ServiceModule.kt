@@ -21,6 +21,7 @@ import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.ContentMetadataMutations
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.NoOpCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -87,6 +88,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import com.maxrave.ktorext.network.applyAppNetwork
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import org.koin.android.ext.koin.androidApplication
@@ -96,8 +98,8 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import org.simpmusic.cast.initCast
 import org.simpmusic.cast.wrapWithCastPlayer
-import java.net.Proxy
 import kotlin.time.Duration.Companion.seconds
+import com.maxrave.common.ITAG
 
 /**
  * Required repository first initialization
@@ -201,7 +203,7 @@ private val mediaServiceModule =
                 context = androidContext(),
                 dataSourceFactory =
                     provideResolvingDataSourceFactory(
-                        provideCacheDataSource(get(named(DOWNLOAD_CACHE)), get(named(PLAYER_CACHE)), androidContext(), provideProxy(get())),
+                        provideCacheDataSource(get(named(DOWNLOAD_CACHE)), get(named(PLAYER_CACHE)), androidContext()),
                         get(named(DOWNLOAD_CACHE)),
                         get(named(PLAYER_CACHE)),
                         get(),
@@ -368,6 +370,12 @@ private fun provideResolvingDataSourceFactory(
                         id,
                         isDownloading = false,
                         isVideo = true,
+                        keepItag =
+                            if (partlyCached) {
+                                cachedItag ?: streamRepository.getNewFormat(mediaId).lastOrNull()?.itag?.takeIf { it in ITAG.VIDEO }
+                            } else {
+                                null
+                            },
                     ).lastOrNull()
                     ?.let {
                         Logger.d("Stream", it)
@@ -383,6 +391,7 @@ private fun provideResolvingDataSourceFactory(
                         mediaId,
                         isDownloading = false,
                         isVideo = false,
+                        keepItag = if (partlyCached) (cachedItag ?: stored?.itag)?.takeIf { it !in ITAG.VIDEO } else null,
                     ).lastOrNull()
                     ?.let {
                         Logger.d("Stream", it)
@@ -502,7 +511,6 @@ private fun provideMediaSourceFactory(
                 downloadCache,
                 playerCache,
                 context,
-                provideProxy(dataStoreManager),
             ),
             downloadCache,
             playerCache,
@@ -515,18 +523,6 @@ private fun provideMediaSourceFactory(
         // 灰歌等已实证不可解的装载失败立刻上报,别吃三连重试梯(灰歌跳过前转圈的大头)
     ).setLoadErrorHandlingPolicy(KnownUnresolvableNoRetryPolicy())
 
-/** The proxy the user configured, for every HTTP source the player opens. */
-private fun provideProxy(dataStoreManager: DataStoreManager): Proxy? =
-    dataStoreManager.getJVMProxy()?.let {
-        Proxy(
-            when (it.type) {
-                DataStoreManager.ProxyType.PROXY_TYPE_HTTP -> Proxy.Type.HTTP
-                DataStoreManager.ProxyType.PROXY_TYPE_SOCKS -> Proxy.Type.SOCKS
-            },
-            java.net.InetSocketAddress(it.host, it.port),
-        )
-    }
-
 /**
  * HLS for live broadcasts. The playlist placeholder is resolved through the same getStream every
  * other track uses, which answers with the broadcast's HLS playlist once it knows the video is live.
@@ -538,7 +534,7 @@ private fun provideLiveStreamMediaSourceFactory(
     dataStoreManager: DataStoreManager,
 ): HlsMediaSource.Factory =
     HlsMediaSource.Factory(
-        liveStreamDataSourceFactory(provideHttpDataSourceFactory(context, provideProxy(dataStoreManager))) { videoId ->
+        liveStreamDataSourceFactory(provideHttpDataSourceFactory(context)) { videoId ->
             runBlocking(Dispatchers.IO) {
                 streamRepository
                     .getStream(
@@ -607,7 +603,6 @@ private fun provideCacheDataSource(
     downloadCache: SimpleCache,
     playerCache: SimpleCache,
     context: Context,
-    proxy: Proxy? = null,
 ): CacheDataSource.Factory =
     CacheDataSource
         .Factory()
@@ -616,26 +611,26 @@ private fun provideCacheDataSource(
             CacheDataSource
                 .Factory()
                 .setCache(playerCache)
-                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context, proxy)),
+                .setUpstreamDataSourceFactory(provideHttpDataSourceFactory(context)),
         ).setCacheWriteDataSinkFactory(null)
         .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
 
-/** The network underneath every player source: OkHttp behind the user's proxy, with header logging. */
+/**
+ * The network underneath every player source: OkHttp with the app's network settings, with header
+ * logging. The proxy comes from applyAppNetwork's selector, read per connection: a fixed `.proxy()`
+ * here would keep the proxy saved when the player was built, through any later change or switch-off.
+ */
 @UnstableApi
-private fun provideHttpDataSourceFactory(
-    context: Context,
-    proxy: Proxy?,
-): DataSource.Factory =
+private fun provideHttpDataSourceFactory(context: Context): DataSource.Factory =
     DefaultDataSource.Factory(
         context,
         OkHttpDataSource.Factory(
             OkHttpClient
                 .Builder()
+                .applyAppNetwork()
                 .connectTimeout(30.seconds)
                 .readTimeout(30.seconds)
-                .proxy(
-                    proxy,
-                ).addInterceptor(
+                .addInterceptor(
                     HttpLoggingInterceptor()
                         .apply {
                             level = HttpLoggingInterceptor.Level.HEADERS

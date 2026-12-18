@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 import com.maxrave.domain.data.entities.DownloadState.STATE_NOT_DOWNLOADED
+import com.maxrave.domain.data.model.genre.SongGenre
 import com.maxrave.domain.data.type.RecentlyType
 import com.maxrave.domain.extension.now
 import com.maxrave.domain.source.MusicSource
@@ -62,6 +63,12 @@ data class SongEntity(
      */
     @ColumnInfo(defaultValue = "NULL")
     val neteaseProgramId: Long? = null,
+    /**
+     * YouTube Music's genre chips for this song (upstream database 34 → folded into our 36).
+     * Null: never asked. Empty: asked, and YouTube tags none.
+     * Written only by `SongGenreFetcher`; kept last so no constructor call moves.
+     */
+    val genres: List<SongGenre>? = null,
 ) : RecentlyType {
     override fun objectType(): RecentlyType.Type = RecentlyType.Type.SONG
 

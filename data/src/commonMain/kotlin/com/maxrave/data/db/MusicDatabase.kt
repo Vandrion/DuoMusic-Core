@@ -2,6 +2,8 @@ package com.maxrave.data.db
 
 import DatabaseDao
 import androidx.room.AutoMigration
+import androidx.room.ConstructedBy
+import androidx.room.RoomDatabaseConstructor
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
@@ -13,8 +15,12 @@ import com.maxrave.domain.data.entities.ArtistMotionEntity
 import com.maxrave.domain.data.entities.AutoEqCurveEntity
 import com.maxrave.domain.data.entities.AutoEqEntryEntity
 import com.maxrave.domain.data.entities.AutoEqIndexMetaEntity
+import com.maxrave.domain.data.entities.BlockedArtistEntity
+import com.maxrave.domain.data.entities.BlockedSongEntity
 import com.maxrave.domain.data.entities.DeletedLyricsEntity
 import com.maxrave.domain.data.entities.EpisodeEntity
+import com.maxrave.domain.data.entities.EqualizerOutputEntity
+import com.maxrave.domain.data.entities.EqualizerPresetEntity
 import com.maxrave.domain.data.entities.FollowedArtistSingleAndAlbum
 import com.maxrave.domain.data.entities.GoogleAccountEntity
 import com.maxrave.domain.data.entities.NeteaseAccountEntity
@@ -23,9 +29,11 @@ import com.maxrave.domain.data.entities.LyricsEntity
 import com.maxrave.domain.data.entities.NewFormatEntity
 import com.maxrave.domain.data.entities.NotificationEntity
 import com.maxrave.domain.data.entities.PairSongLocalPlaylist
+import com.maxrave.domain.data.entities.PlaybackPositionEntity
 import com.maxrave.domain.data.entities.PlaylistEntity
 import com.maxrave.domain.data.entities.PodcastsEntity
 import com.maxrave.domain.data.entities.QueueEntity
+import com.maxrave.domain.data.entities.RecognizedSongEntity
 import com.maxrave.domain.data.entities.SearchHistory
 import com.maxrave.domain.data.entities.SetVideoIdEntity
 import com.maxrave.domain.data.entities.SongEntity
@@ -35,6 +43,7 @@ import com.maxrave.domain.data.entities.YourYouTubePlaylistList
 import com.maxrave.domain.data.entities.analytics.EventArtistEntity
 import com.maxrave.domain.data.entities.analytics.PlaybackEventEntity
 import com.maxrave.domain.data.entities.sync.SyncChangeEntity
+import com.maxrave.domain.data.entities.PendingDownloadEntity
 
 @Database(
     entities = [
@@ -45,6 +54,8 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         YourYouTubePlaylistList::class, PlaybackEventEntity::class, EventArtistEntity::class,
         AutoEqEntryEntity::class, AutoEqIndexMetaEntity::class, AutoEqCurveEntity::class,
         ArtistMotionEntity::class, SyncChangeEntity::class, DeletedLyricsEntity::class,
+        BlockedSongEntity::class, BlockedArtistEntity::class, PlaybackPositionEntity::class, RecognizedSongEntity::class,
+        EqualizerPresetEntity::class, EqualizerOutputEntity::class, PendingDownloadEntity::class,
     ],
     exportSchema = true,
     autoMigrations = [
@@ -132,10 +143,17 @@ import com.maxrave.domain.data.entities.sync.SyncChangeEntity
         // Upstream shipped this as their v29 — same number, different schema — so it is
         // renumbered to 35 here; our v29 history stays frozen for fork users.
         AutoMigration(34, 35),
+        // 36 folds upstream v30..v34 (their numbers collide with ours, so they arrive as one
+        // renumbered step): lyrics.pickedFrom/pickedId, blocked_song/blocked_artist/
+        // playback_position/recognized_song, equalizer_preset/equalizer_output,
+        // pending_download, song.genres — all ADDs (new tables + nullable columns), so Room
+        // generates the migration itself. Diff verified against our 35.json ∪ upstream 34.json.
+        AutoMigration(35, 36),
 
     ],
-    version = 35, // 真实哈希重导轮:占位哈希不能进生成代码(升级撞 room_master 校验)
+    version = 36, // 36 = fork 35 ∪ upstream 34(纯增量);上游 30..34 撞号折进一步迁移
 )
+@ConstructedBy(MusicDatabaseConstructor::class)
 @TypeConverters(Converters::class)
 abstract class MusicDatabase : RoomDatabase() {
     abstract fun getDatabaseDao(): DatabaseDao
@@ -175,3 +193,7 @@ abstract class MusicDatabase : RoomDatabase() {
 expect fun getDatabaseBuilder(converters: Converters): RoomDatabase.Builder<MusicDatabase>
 
 expect fun getDatabasePath(): String
+@Suppress("KotlinNoActualForExpect")
+expect object MusicDatabaseConstructor : RoomDatabaseConstructor<MusicDatabase> {
+    override fun initialize(): MusicDatabase
+}

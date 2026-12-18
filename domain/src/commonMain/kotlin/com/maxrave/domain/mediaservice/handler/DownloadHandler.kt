@@ -70,6 +70,18 @@ interface DownloadHandler {
     /** 重跑所有 FAILED 条目,返回重试条数 */
     suspend fun retryAllFailedDownloads(): Int
 
+    /**
+     * Pause all on Library › Downloaded: every download not finished stops and is recorded in
+     * pending_download as paused; downloads asked for meanwhile wait with them until [resumeAll].
+     */
+    suspend fun pauseAll()
+
+    /** Starts every paused download again. */
+    suspend fun resumeAll()
+
+    /** Asks again for every download recorded as failed. */
+    suspend fun retryFailed()
+
     val downloads: StateFlow<Map<String, Pair<Download?, Download?>>>
 
     val downloadTask: StateFlow<Map<String, Int>>
