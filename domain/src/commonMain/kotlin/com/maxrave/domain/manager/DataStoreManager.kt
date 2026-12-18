@@ -937,6 +937,11 @@ interface DataStoreManager {
 
     companion object Values {
         const val SIMPMUSIC = "simpmusic"
+        // fork:主歌词提供商(播放页三点菜单单选)用的三个附加值;上游的多源歌词来源表
+        // (LyricsSourceOrder)不含这三个,但 fork 的菜单契约仍按 Values 常量比对
+        const val YOUTUBE = "youtube"
+        const val LRCLIB = "lrclib"
+        const val BETTER_LYRICS = "better_lyrics"
 
         /** 网易官方歌词(网易源的默认主选;仅对网易歌可用,数字 songId 直连) */
         const val NETEASE = "netease"
