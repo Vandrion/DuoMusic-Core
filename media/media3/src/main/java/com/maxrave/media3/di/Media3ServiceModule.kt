@@ -713,3 +713,24 @@ fun setServiceActivitySession(
 ) {
     (musicService as? SimpleMediaService.MusicBinder)?.setActivitySession(context, cls)
 }
+
+private const val CACHED_ITAG_KEY = "simpmusic_itag"
+
+/** The itag a googlevideo URL names in its query, or null. */
+internal fun itagOfUrl(url: String): Int? = Regex("[?&]itag=(\\d+)").find(url)?.groupValues?.get(1)?.toIntOrNull()
+
+/** The itag of the bytes cached under [key], audio or video, as recorded when they started; null if unknown. */
+internal fun cachedStreamItag(
+    cache: SimpleCache,
+    key: String,
+): Int? = cache.getContentMetadata(key).get(CACHED_ITAG_KEY, -1L).takeIf { it >= 0 }?.toInt()
+
+/** Records the itag of [url] for [key] as its cache starts, in the cache's own index so it survives a restart. */
+internal fun recordCachedStreamItag(
+    cache: SimpleCache,
+    key: String,
+    url: String,
+) {
+    val itag = itagOfUrl(url) ?: return
+    runCatching { cache.applyContentMetadataMutations(key, ContentMetadataMutations().set(CACHED_ITAG_KEY, itag.toLong())) }
+}

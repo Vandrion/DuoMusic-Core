@@ -19,7 +19,6 @@ actual fun createDataStoreInstance(): DataStore<Preferences> =
         producePath = { getKoin().get<Context>().filesDir.resolve("datastore/$SETTINGS_FILENAME.preferences_pb").absolutePath },
         scope = CoroutineScope(SupervisorJob() + dataStoreDispatcher),
     )
-}
 
 actual fun createLocalDataStore(name: String): DataStore<Preferences> =
     PreferenceDataStoreFactory.createWithPath(

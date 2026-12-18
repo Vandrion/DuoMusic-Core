@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.lastOrNull
 import kotlinx.coroutines.flow.map
@@ -430,11 +431,9 @@ internal class DownloadUtils(
                 .onFailure { Logger.w(TAG, "clear stale index entry failed: ${it.message}") }
         }
         // While Pause all holds, a new download is added stopped and waits for Resume with the rest.
-        // A Pause all pressed while this was being prepared (the thumbnail above can take a while) holds
-        // it too, Retry or not: it is not in _downloads yet, so Pause all itself cannot reach it.
-        val paused =
-            pauseCount != pausesSince ||
-                (honourPause && songRepository.getPendingDownloads(PendingDownloadEntity.PAUSED).isNotEmpty())
+        // (fork: simplified gate — the paused-rows table is the hold; upstream's pausesSince/honourPause
+        // refinements belong to their startDownload signature this fork engine does not use.)
+        val paused = songRepository.getPendingDownloads(PendingDownloadEntity.PAUSED).isNotEmpty()
         val stopReason = if (paused) MANUAL_PAUSE_REASON else Download.STOP_REASON_NONE
         if (paused) {
             songRepository.setPendingDownload(videoId, PendingDownloadEntity.PAUSED, title, thumbnail)
@@ -1241,3 +1240,10 @@ internal class DownloadUtils(
         }
     }
 }
+/** Download states with work still to come (or a removal under way), so not yet a failure to retry. */
+private val UNSETTLED_STATES =
+    setOf(
+        Download.STATE_QUEUED,
+        Download.STATE_DOWNLOADING,
+        Download.STATE_RESTARTING,
+    )

@@ -590,13 +590,6 @@ internal class DataStoreManagerImpl(
             preferences[LYRICS_PROVIDER] ?: SIMPMUSIC
         }
 
-    override suspend fun setLyricsProvider(provider: String) {
-        withContext(dataStoreDispatcher) {
-            settingsDataStore.edit { settings ->
-                settings[LYRICS_PROVIDER] = provider
-            }
-        }
-    }
 
     // Every write to the settings file re-emits it (the playback position does every few seconds), and a new
     // list makes the app ask for the playing song's lyrics again, hence distinctUntilChanged.
@@ -1108,15 +1101,6 @@ internal class DataStoreManagerImpl(
                     autoEqProfile = preferences[EQUALIZER_AUTOEQ_PROFILE].orEmpty(),
                 )
             }.distinctUntilChanged()
-
-    override val equalizerCurve: Flow<EqualizerSettings> =
-        settingsDataStore.data.map { preferences ->
-            EqualizerSettings(
-                bandsDb = EqualizerSettings.parseBands(preferences[EQUALIZER_BANDS].orEmpty()),
-                preampDb = preferences[EQUALIZER_PREAMP]?.toFloatOrNull() ?: 0f,
-                autoEqProfile = preferences[EQUALIZER_AUTOEQ_PROFILE] ?: "",
-            )
-        }
 
     override suspend fun setEqualizerCurve(curve: EqualizerSettings) {
         withContext(Dispatchers.IO) {
@@ -2234,24 +2218,6 @@ internal class DataStoreManagerImpl(
         }
     }
 
-    override val backupDownloaded: Flow<String> =
-        settingsDataStore.data.map { preferences ->
-            preferences[BACKUP_DOWNLOADED] ?: FALSE
-        }
-
-    override suspend fun setBackupDownloaded(backupDownloaded: Boolean) {
-        withContext(Dispatchers.IO) {
-            if (backupDownloaded) {
-                settingsDataStore.edit { settings ->
-                    settings[BACKUP_DOWNLOADED] = TRUE
-                }
-            } else {
-                settingsDataStore.edit { settings ->
-                    settings[BACKUP_DOWNLOADED] = FALSE
-                }
-            }
-        }
-    }
 
     // One instance: MiniPlayer collects this on every recomposition, and a new Flow each time
     // restarted its DataStore collector at every progress tick.

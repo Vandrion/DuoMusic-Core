@@ -3434,9 +3434,6 @@ internal class MediaServiceHandlerImpl(
                         ),
                 )
             }
-=======
-            // The listener was on this track when the app closed, so a dislike does not move it on now.
-            dislikedSongs.onChosen(currentPlayingTrack.videoId)
             // Playing is the whole difference: the track starts loading (and so reaches
             // BUFFERING) right here, before the queue behind it. The flag is re-read at each use
             // because a resumption request can arrive while the reads above are still running.
