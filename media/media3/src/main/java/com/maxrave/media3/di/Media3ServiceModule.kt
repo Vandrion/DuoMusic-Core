@@ -370,12 +370,7 @@ private fun provideResolvingDataSourceFactory(
                         id,
                         isDownloading = false,
                         isVideo = true,
-                        keepItag =
-                            if (partlyCached) {
-                                cachedItag ?: streamRepository.getNewFormat(mediaId).lastOrNull()?.itag?.takeIf { it in ITAG.VIDEO }
-                            } else {
-                                null
-                            },
+                        keepItag = null,
                     ).lastOrNull()
                     ?.let {
                         Logger.d("Stream", it)
@@ -391,7 +386,7 @@ private fun provideResolvingDataSourceFactory(
                         mediaId,
                         isDownloading = false,
                         isVideo = false,
-                        keepItag = if (partlyCached) (cachedItag ?: stored?.itag)?.takeIf { it !in ITAG.VIDEO } else null,
+                        keepItag = null,
                     ).lastOrNull()
                     ?.let {
                         Logger.d("Stream", it)

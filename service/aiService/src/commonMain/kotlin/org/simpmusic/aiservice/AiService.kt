@@ -1,6 +1,8 @@
 package org.simpmusic.aiservice
 
 import com.aallam.openai.api.chat.ChatCompletion
+import com.aallam.openai.api.chat.ChatResponseFormat
+import com.aallam.openai.api.chat.JsonSchema
 import com.aallam.openai.api.chat.chatCompletionRequest
 import com.aallam.openai.api.http.Timeout
 import com.aallam.openai.api.model.ModelId
@@ -332,6 +334,11 @@ class AiService(
                 -> {
                     ChatResponseFormat.JsonObject
                 }
+
+                // fork:智谱 OpenAI 兼容层,与 DeepSeek 同取 json_object(严格 schema 支持未考证)
+                AIHost.ZHIPU -> {
+                    ChatResponseFormat.JsonObject
+                }
             }
 
     /**
@@ -465,6 +472,8 @@ enum class AIHost(
     // companion 常量不能在条目初始化器里引用(uninitialized here),端点字面量就地内联;
     // ZHIPU_BASE_URL 留在 companion 供外部核对
     ZHIPU(OpenAIHost(baseUrl = "https://open.bigmodel.cn/api/paas/v4/"), "glm-4.7-flash"),
+    // 上游 Kilo 免密钥网关(fork Settings 七家不含它,仅 core 内部管线/编译面需要该条目)
+    KILO(OpenAIHost(baseUrl = "https://ai-gateway.kilo.ai/api/v1/"), ""),
     ;
 
     companion object {

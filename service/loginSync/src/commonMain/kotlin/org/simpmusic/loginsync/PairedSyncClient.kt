@@ -1,5 +1,6 @@
 package org.simpmusic.loginsync
 
+import com.maxrave.ktorext.getEngine
 import com.maxrave.logger.Logger
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.HttpTimeout
@@ -12,13 +13,18 @@ import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.NetworkInterface
+import java.net.SocketTimeoutException
 
 private const val TAG = "PairedSyncClient"
 
@@ -44,7 +50,7 @@ class LocatedDesktop(
 /** The phone's end of the paired channel. */
 class PairedSyncClient {
     private val http =
-        HttpClient(syncHttpEngine()) {
+        HttpClient(getEngine()) {
             expectSuccess = false
             install(HttpTimeout) {
                 connectTimeoutMillis = 4_000
@@ -258,14 +264,13 @@ class PairedSyncClient {
                 null
             }
         }
-    }
 
     /**
      * For networks that drop multicast and broadcast: knocks on every address of this phone's /24s,
      * a few dozen at a time, and stops at the first that answers as the paired computer.
      */
     private suspend fun sweep(target: PairedTarget): LocatedDesktop? {
-        val own = lanOwnAddresses()
+        val own = ownAddresses()
         val candidates =
             own
                 // Never the carrier's network or a tunnel: only the networks a computer could be on.
@@ -351,4 +356,27 @@ class PairedSyncClient {
     }
 
     private fun hostPart(host: String) = if (':' in host) "[$host]" else host
+
+    private companion object {
+        // Cellular, VPN and tunnel interfaces on Android and desktops: sweeping them would knock on strangers.
+        val NOT_A_LAN = listOf("rmnet", "ccmni", "pdp", "v4-", "tun", "ppp", "dummy", "tailscale", "utun", "wg")
+    }
+
+    private fun interfaces(): List<NetworkInterface> =
+        runCatching { NetworkInterface.getNetworkInterfaces()?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+            .filter { runCatching { it.isUp && !it.isLoopback && !it.isVirtual }.getOrDefault(false) }
+
+    private fun ownAddresses(): List<String> =
+        interfaces()
+            .filterNot { nic -> NOT_A_LAN.any { nic.name.startsWith(it) } }
+            .flatMap { nic -> nic.inetAddresses.toList() }
+            .filterIsInstance<Inet4Address>()
+            .filterNot { it.isLinkLocalAddress }
+            .mapNotNull { it.hostAddress }
+
+    private fun broadcastAddresses(): List<String> =
+        interfaces()
+            .flatMap { nic -> nic.interfaceAddresses.orEmpty() }
+            .mapNotNull { it.broadcast?.hostAddress }
 }
