@@ -241,9 +241,11 @@ internal class StreamRepositoryImpl(
                     emit(null)
                     return@flow
                 }
-                // 按视频清晰度设置选 ≤ 偏好的最大档;MV 无 360p 档,选不到就取最小可用档
-                val wanted =
-                    dataStoreManager.videoQuality.first().removeSuffix("p").toIntOrNull() ?: 720
+                // 按视频清晰度设置选 ≤ 偏好的最大档;MV 无 360p 档,选不到就取最小可用档。
+                // 下载读「视频·下载」档(与 YT 视频下载同 key),播放读 Wi-Fi 视频档
+                val qualityLabel =
+                    if (isDownloading) dataStoreManager.videoDownloadQuality.first() else dataStoreManager.videoQuality.first()
+                val wanted = qualityLabel.removeSuffix("p").toIntOrNull() ?: 720
                 val candidates = brs.keys.filter { it in 240..1080 }.sorted()
                 val pick = candidates.lastOrNull { it <= wanted } ?: candidates.firstOrNull()
                 val url = pick?.let { brs[it] }
