@@ -95,7 +95,7 @@ class AiService(
         if (!customModelId.isNullOrEmpty()) {
             ModelId(customModelId)
         } else {
-            // fork:有实测默认档的供应商(GEMINI/OPENAI/DEEPSEEK/ZHIPU/CUSTOM_OPENAI,
+            // fork:有实测默认档的供应商(GEMINI/OPENAI/DEEPSEEK/ZHIPU/KIMI_CODE/CUSTOM_OPENAI,
             // 2026-10-29 用户定案"各家默认=最新线里最便宜的一档")给默认;上游新增的
             // 预设供应商无默认——保持上游语义,Settings 要求手选模型后才可用
             aiHost.defaultModelId.takeIf { it.isNotEmpty() }?.let { ModelId(it) }
@@ -330,7 +330,7 @@ class AiService(
                 }
 
                 AIHost.DEEPSEEK, AIHost.GROQ, AIHost.MISTRAL, AIHost.XAI, AIHost.FIREWORKS,
-                AIHost.CEREBRAS, AIHost.OPENROUTER, AIHost.KILO,
+                AIHost.CEREBRAS, AIHost.OPENROUTER, AIHost.KILO, AIHost.KIMI_CODE,
                 -> {
                     ChatResponseFormat.JsonObject
                 }
@@ -446,7 +446,7 @@ class AiService(
  * The AI provider. The stored setting is the entry's name in lower case ("gemini", "custom_openai",
  * "openrouter"…), so a new entry needs no mapping of its own. [presetHost] is the library's preset
  * for that provider; [CUSTOM_OPENAI] takes the base URL and headers from Settings instead, and
- * [ZHIPU] carries the fork's BigModel endpoint as its preset.
+ * [ZHIPU] and [KIMI_CODE] carry the fork's own endpoints as their presets.
  */
 enum class AIHost(
     internal val presetHost: OpenAIHost?,
@@ -472,6 +472,12 @@ enum class AIHost(
     // companion 常量不能在条目初始化器里引用(uninitialized here),端点字面量就地内联;
     // ZHIPU_BASE_URL 留在 companion 供外部核对
     ZHIPU(OpenAIHost(baseUrl = "https://open.bigmodel.cn/api/paas/v4/"), "glm-4.7-flash"),
+    // fork:Kimi Code(月之暗面的编程套餐,密钥 sk-kimi- 前缀)。OpenAI 兼容端点国内
+    // api.kimi.com/coding/v1、海外 api.kimi.ai/coding/v1——2026-12-20 实测两个域名从国内和海外出口
+    // 都通,取国内域名(更快),companion 常量同 ZHIPU 的原因就地内联。模型全部"仅思考模式"
+    // (关思考的请求会被拒),回复带 reasoning_content,content 是最终答案;默认 kimi-for-coding
+    // (K2.8 Preview,标准额度,各档会员都能调;k3.1-pro 要 Plus 及以上,k3/k3-256k 在下线)
+    KIMI_CODE(OpenAIHost(baseUrl = "https://api.kimi.com/coding/v1/"), "kimi-for-coding"),
     // 上游 Kilo 免密钥网关(fork Settings 七家不含它,仅 core 内部管线/编译面需要该条目)
     KILO(OpenAIHost(baseUrl = "https://ai-gateway.kilo.ai/api/v1/"), ""),
     ;
@@ -482,6 +488,9 @@ enum class AIHost(
 
         /** OpenAI-compatible endpoint of Zhipu (智谱) BigModel. */
         const val ZHIPU_BASE_URL: String = "https://open.bigmodel.cn/api/paas/v4/"
+
+        /** OpenAI-compatible endpoint of Kimi Code (月之暗面), the mainland-China one. */
+        const val KIMI_CODE_BASE_URL: String = "https://api.kimi.com/coding/v1/"
     }
 }
 

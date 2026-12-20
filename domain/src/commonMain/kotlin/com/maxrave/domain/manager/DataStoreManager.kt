@@ -1023,6 +1023,9 @@ interface DataStoreManager {
         const val AI_PROVIDER_OPENAI = "openai"
         const val AI_PROVIDER_DEEPSEEK = "deepseek"
         const val AI_PROVIDER_ZHIPU = "zhipu"
+
+        /** Kimi Code (月之暗面编程套餐): its name in lower case, as the other providers. */
+        const val AI_PROVIDER_KIMI_CODE = "kimi_code"
         const val AI_PROVIDER_CUSTOM_OPENAI = "custom_openai"
 
         /** Kilo's gateway: lyrics translation works with no key, and it has a default model. */
