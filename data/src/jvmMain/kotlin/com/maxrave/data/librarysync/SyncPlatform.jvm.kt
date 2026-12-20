@@ -9,7 +9,7 @@ import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.emptyPreferences
 import com.maxrave.data.dataStore.ReadsWaitForWritesStorage
 import com.maxrave.data.db.MusicDatabase
-import com.maxrave.data.io.getHomeFolderPath
+import com.maxrave.data.io.getAppDataFolderPath
 import com.maxrave.logger.Logger
 import kotlinx.coroutines.CancellationException
 import java.io.File
@@ -20,14 +20,14 @@ actual fun createLibrarySyncDataStore(): DataStore<Preferences> =
         storage =
             ReadsWaitForWritesStorage(
                 FileStorage(PreferencesFileSerializer) {
-                    File(getHomeFolderPath(listOf(".simpmusic")), "library_sync.preferences_pb").absoluteFile
+                    File(getAppDataFolderPath(), "library_sync.preferences_pb").absoluteFile
                 },
             ),
         // A file that cannot be read starts over unpaired instead of failing every synced write.
         corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
     )
 
-actual fun syncBackupDirectory(): String = getHomeFolderPath(listOf(".simpmusic", "sync-backups"))
+actual fun syncBackupDirectory(): String = getAppDataFolderPath(listOf("sync-backups"))
 
 private const val BACKUP_TAG = "LibrarySync"
 private const val BACKUPS_KEPT = 3

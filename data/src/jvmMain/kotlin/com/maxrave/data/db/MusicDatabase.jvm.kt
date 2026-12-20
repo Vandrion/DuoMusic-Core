@@ -3,7 +3,7 @@ package com.maxrave.data.db
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import com.maxrave.common.DB_NAME
-import com.maxrave.data.io.getHomeFolderPath
+import com.maxrave.data.io.getAppDataFolderPath
 import java.io.File
 
 actual fun getDatabaseBuilder(
@@ -15,6 +15,6 @@ actual fun getDatabaseBuilder(
 }
 
 actual fun getDatabasePath(): String {
-    val dbFile = File(getHomeFolderPath(listOf(".simpmusic", "db")), DB_NAME)
+    val dbFile = File(getAppDataFolderPath(listOf("db")), DB_NAME)
     return dbFile.absolutePath
 }

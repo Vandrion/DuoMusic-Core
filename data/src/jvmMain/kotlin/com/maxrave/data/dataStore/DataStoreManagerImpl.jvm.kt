@@ -12,7 +12,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferencesFileSerializer
 import androidx.datastore.preferences.core.emptyPreferences
 import com.maxrave.common.SETTINGS_FILENAME
-import com.maxrave.data.io.getHomeFolderPath
+import com.maxrave.data.io.getAppDataFolderPath
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -27,7 +27,7 @@ actual fun createDataStoreInstance(): DataStore<Preferences> =
         storage =
             ReadsWaitForWritesStorage(
                 FileStorage(PreferencesFileSerializer) {
-                    File(getHomeFolderPath(listOf(".simpmusic")), "$SETTINGS_FILENAME.preferences_pb").absoluteFile
+                    File(getAppDataFolderPath(), "$SETTINGS_FILENAME.preferences_pb").absoluteFile
                 },
             ),
         // Dedicated thread: same rationale as the android actual — DataStore reads/writes must not
@@ -42,7 +42,7 @@ actual fun createLocalDataStore(name: String): DataStore<Preferences> =
         storage =
             ReadsWaitForWritesStorage(
                 FileStorage(PreferencesFileSerializer) {
-                    File(getHomeFolderPath(listOf(".simpmusic")), "$name.preferences_pb").absoluteFile
+                    File(getAppDataFolderPath(), "$name.preferences_pb").absoluteFile
                 },
             ),
         // A file that cannot be read starts over empty instead of failing every write to it.
