@@ -16,6 +16,7 @@ import com.maxrave.domain.extension.isBefore
 import com.maxrave.domain.extension.now
 import com.maxrave.domain.extension.plusSeconds
 import com.maxrave.domain.manager.DataStoreManager
+import com.maxrave.domain.manager.audioDownloadItag
 import com.maxrave.domain.repository.StreamRepository
 import com.maxrave.domain.utils.Resource
 import com.maxrave.kotlinytmusicscraper.YouTube
@@ -307,15 +308,8 @@ internal class StreamRepositoryImpl(
             val itag =
                 when {
                     keepItag != null && !isVideo -> keepItag
-                    // 文件式下载(2026-10):8 档折 itag——STANDARD/HIGHER=129k Opus,EXHIGH 起
-                    // 全部 256k Premium(YT 无无损,高档同值;legacy 标签经 QUALITY.normalize 归一)
-                    isDownloading ->
-                    when (dataStoreManager.audioDownloadQuality.first()) {
-                        DataStoreManager.AUDIO_DOWNLOAD_QUALITY_STANDARD,
-                        DataStoreManager.AUDIO_DOWNLOAD_QUALITY_HIGHER,
-                        -> ITAG.AUDIO_OPUS_MEDIUM
-                        else -> QUALITY.itagOf(QUALITY.items[2].toString())
-                    }
+                    // 文件式下载(2026-10):8 档折 itag,尺子在 audioDownloadItag(与下载 resolver 同一把)
+                    isDownloading -> dataStoreManager.audioDownloadItag()
                     else -> QUALITY.itagOf(audioQualityLabel(dataStoreManager, metered))
                 }
             val videoItag =

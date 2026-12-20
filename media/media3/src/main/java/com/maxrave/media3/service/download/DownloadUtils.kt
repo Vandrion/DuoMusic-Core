@@ -24,7 +24,6 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import com.maxrave.common.ITAG
 import com.maxrave.common.MERGING_DATA_TYPE
-import com.maxrave.common.QUALITY
 import com.maxrave.common.VIDEO_QUALITY
 import com.maxrave.media3.di.cachedStreamItag
 import com.maxrave.media3.di.itagOfUrl
@@ -34,6 +33,7 @@ import com.maxrave.domain.data.entities.SongEntity
 import com.maxrave.domain.data.player.LiveStreamRegistry
 import com.maxrave.domain.extension.now
 import com.maxrave.domain.manager.DataStoreManager
+import com.maxrave.domain.manager.audioDownloadItag
 import com.maxrave.domain.mediaservice.handler.DownloadHandler
 import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.repository.StreamRepository
@@ -192,7 +192,9 @@ internal class DownloadUtils(
                             VIDEO_QUALITY.itags.getOrNull(VIDEO_QUALITY.items.indexOf(dataStoreManager.videoDownloadQuality.first()))
                                 ?: ITAG.VIDEO_360P
                         }
-                    else -> runBlocking { QUALITY.itagOf(dataStoreManager.downloadQuality.first()) }
+                    // The download quality is audioDownloadQuality folded to an itag (the upstream
+                    // downloadQuality key has no setting in this fork, so it never matches anything).
+                    else -> runBlocking { dataStoreManager.audioDownloadItag() }
                 }
 
             fun fits(url: String): Boolean = wantedItag == null || itagOfUrl(url) == wantedItag
