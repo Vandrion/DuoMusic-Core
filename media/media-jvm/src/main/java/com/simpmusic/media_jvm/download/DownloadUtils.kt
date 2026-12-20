@@ -95,11 +95,11 @@ internal class DownloadUtils(
         }
         if (song != null) {
             // While Pause all holds, a new download waits with the rest until Resume.
-            if (honourPause && songRepository.getPendingDownloads(PendingDownloadEntity.PAUSED).isNotEmpty()) {
+            if (songRepository.getPendingDownloads(PendingDownloadEntity.PAUSED).isNotEmpty()) {
                 songRepository.setPendingDownload(videoId, PendingDownloadEntity.PAUSED, title, thumbnail)
                 songRepository.updateDownloadState(videoId, DownloadState.STATE_NOT_DOWNLOADED)
                 publishDownloadTask(videoId, null)
-                return
+                return false
             }
             if (!File(getDownloadPath()).exists()) {
                 File(getDownloadPath()).mkdirs()
@@ -149,7 +149,7 @@ internal class DownloadUtils(
             if (existing != null) {
                 job.cancel()
                 existing.join()
-                return
+                return true
             }
             // Off the list when the job itself ends, not when this caller stops waiting: a caller cancelled
             // meanwhile (its screen closed) leaves the download running, and Pause all must still see it.
@@ -157,6 +157,7 @@ internal class DownloadUtils(
             job.start()
             job.join()
         }
+        return song != null
     }
 
     /** Pause all presses so far: a Resume or Retry still going through its rows when one comes in pauses the rest. */
@@ -215,7 +216,7 @@ internal class DownloadUtils(
                 if (songRepository.getPendingDownloads(PendingDownloadEntity.QUEUED).none { it.videoId == row.videoId }) {
                     return@forEach
                 }
-                startDownload(row.videoId, row.title, row.thumbnail.orEmpty(), honourPause = reason != PendingDownloadEntity.FAILED)
+                downloadTrack(row.videoId, row.title, row.thumbnail.orEmpty())
                 // A song downloadTrack turned away (gone, live) never started: its row goes too.
                 if (songRepository.getPendingDownloads(PendingDownloadEntity.QUEUED).any { it.videoId == row.videoId }) {
                     songRepository.clearPendingDownload(row.videoId)
@@ -223,83 +224,6 @@ internal class DownloadUtils(
             }
         }
     }
-
-    init {
-        coroutineScope.launch {
-            songRepository.getPendingDownloads(PendingDownloadEntity.QUEUED).forEach {
-                songRepository.setPendingDownload(it.videoId, PendingDownloadEntity.PAUSED, it.title, it.thumbnail)
-            }
-            // Downloading when the app last quit: nothing runs it any more. Its part is dropped, as Pause
-            // all drops it, and it waits for Resume (the playlist update skips a song still marked downloading).
-            songRepository.getDownloadingSongs().first().orEmpty()
-                .filterNot { running.containsKey(it.videoId) }
-                .forEach { song ->
-                    File(getDownloadPath()).listFiles()?.filter { it.name.contains(song.videoId) }?.forEach { it.delete() }
-                    songRepository.updateDownloadState(song.videoId, DownloadState.STATE_NOT_DOWNLOADED)
-                    songRepository.setPendingDownload(song.videoId, PendingDownloadEntity.PAUSED, song.title, song.thumbnails)
-                }
-        }
-        return song != null
-    }
-
-    // ===== Android-only 文件式下载(第二代)在桌面端的占位:维持旧管线,不做文件/MediaStore =====
-
-    override suspend fun downloadVideo(
-        videoId: String,
-        title: String,
-        thumbnail: String,
-    ): Boolean {
-        // 桌面端无视频下载管线(旧版即无),保持不可用语义
-        return false
-    }
-
-    override suspend fun removeAudioDownload(videoId: String) = removeDownload(videoId)
-
-    override suspend fun removeVideoDownload(videoId: String) {
-        File(getDownloadPath())
-            .listFiles()
-            .filter { it.name.contains(videoId) }
-            .forEach { it.delete() }
-    }
-
-    override suspend fun isAudioFileDownloaded(videoId: String): Boolean {
-        // 桌面端旧管线直接落文件(路径即 <download>/<videoId>),按文件存在判定
-        val song = songRepository.getSongById(videoId).lastOrNull() ?: return false
-        return song.downloadState == DownloadState.STATE_DOWNLOADED &&
-            File(getDownloadPath() + File.separator + videoId + ".mp3").exists()
-    }
-
-    override suspend fun isVideoFileDownloaded(videoId: String): Boolean = false
-
-    override fun isAudioQueuedOrDownloading(videoId: String): Boolean =
-        downloadTask.value[videoId] == DownloadState.STATE_DOWNLOADING ||
-            downloadTask.value[videoId] == DownloadState.STATE_PREPARING
-
-    override fun isVideoQueuedOrDownloading(videoId: String): Boolean = false
-
-    // ===== Android-only 下载管理操作在桌面端的占位:旧管线无队列概念,全部无操作 =====
-
-    override fun pauseDownload(videoId: String) = Unit
-
-    override fun resumeDownload(videoId: String) = Unit
-
-    override suspend fun retryDownload(videoId: String) = Unit
-
-    override fun pauseAllActiveDownloads() = Unit
-
-    override fun resumeAllPausedDownloads() = Unit
-
-    override suspend fun retryAllFailedDownloads(): Int = 0
-
-    // ===== Desktop download notifications =====
-    //
-    // Grouped per batch, the same way Android collapses every queued download into the single
-    // foreground-service notification rather than one per track. One notification goes out when the
-    // queue goes from idle to busy, and one summary replaces it when the queue drains.
-    //
-    // Progress cannot be tracked the way Android does: NotificationHandle only exposes dismiss(),
-    // there is no update, and desktop notifications carry no progress bar. So the opening
-    // notification says work started, and the closing one says how it went.
 
     private val batchLock = Any()
     private val activeDownloads = mutableSetOf<String>()
@@ -366,6 +290,82 @@ internal class DownloadUtils(
             )
         }
     }
+
+    init {
+        coroutineScope.launch {
+            songRepository.getPendingDownloads(PendingDownloadEntity.QUEUED).forEach {
+                songRepository.setPendingDownload(it.videoId, PendingDownloadEntity.PAUSED, it.title, it.thumbnail)
+            }
+            // Downloading when the app last quit: nothing runs it any more. Its part is dropped, as Pause
+            // all drops it, and it waits for Resume (the playlist update skips a song still marked downloading).
+            songRepository.getDownloadingSongs().first().orEmpty()
+                .filterNot { running.containsKey(it.videoId) }
+                .forEach { song ->
+                    File(getDownloadPath()).listFiles()?.filter { it.name.contains(song.videoId) }?.forEach { it.delete() }
+                    songRepository.updateDownloadState(song.videoId, DownloadState.STATE_NOT_DOWNLOADED)
+                    songRepository.setPendingDownload(song.videoId, PendingDownloadEntity.PAUSED, song.title, song.thumbnails)
+                }
+        }
+    }
+
+    // ===== Android-only 文件式下载(第二代)在桌面端的占位:维持旧管线,不做文件/MediaStore =====
+
+    override suspend fun downloadVideo(
+        videoId: String,
+        title: String,
+        thumbnail: String,
+    ): Boolean {
+        // 桌面端无视频下载管线(旧版即无),保持不可用语义
+        return false
+    }
+
+    override suspend fun removeAudioDownload(videoId: String) = removeDownload(videoId)
+
+    override suspend fun removeVideoDownload(videoId: String) {
+        File(getDownloadPath())
+            .listFiles()
+            .filter { it.name.contains(videoId) }
+            .forEach { it.delete() }
+    }
+
+    override suspend fun isAudioFileDownloaded(videoId: String): Boolean {
+        // 桌面端旧管线直接落文件(路径即 <download>/<videoId>),按文件存在判定
+        val song = songRepository.getSongById(videoId).lastOrNull() ?: return false
+        return song.downloadState == DownloadState.STATE_DOWNLOADED &&
+            File(getDownloadPath() + File.separator + videoId + ".mp3").exists()
+    }
+
+    override suspend fun isVideoFileDownloaded(videoId: String): Boolean = false
+
+    override fun isAudioQueuedOrDownloading(videoId: String): Boolean =
+        downloadTask.value[videoId] == DownloadState.STATE_DOWNLOADING ||
+            downloadTask.value[videoId] == DownloadState.STATE_PREPARING
+
+    override fun isVideoQueuedOrDownloading(videoId: String): Boolean = false
+
+    // ===== Android-only 下载管理操作在桌面端的占位:旧管线无队列概念,全部无操作 =====
+
+    override fun pauseDownload(videoId: String) = Unit
+
+    override fun resumeDownload(videoId: String) = Unit
+
+    override suspend fun retryDownload(videoId: String) = Unit
+
+    override fun pauseAllActiveDownloads() = Unit
+
+    override fun resumeAllPausedDownloads() = Unit
+
+    override suspend fun retryAllFailedDownloads(): Int = 0
+
+    // ===== Desktop download notifications =====
+    //
+    // Grouped per batch, the same way Android collapses every queued download into the single
+    // foreground-service notification rather than one per track. One notification goes out when the
+    // queue goes from idle to busy, and one summary replaces it when the queue drains.
+    //
+    // Progress cannot be tracked the way Android does: NotificationHandle only exposes dismiss(),
+    // there is no update, and desktop notifications carry no progress bar. So the opening
+    // notification says work started, and the closing one says how it went.
 
     override suspend fun removeDownload(videoId: String) {
         coroutineScope.launch { songRepository.clearPendingDownload(videoId) }
