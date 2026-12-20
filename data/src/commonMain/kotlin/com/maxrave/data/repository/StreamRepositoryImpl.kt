@@ -242,9 +242,13 @@ internal class StreamRepositoryImpl(
                     return@flow
                 }
                 // 按视频清晰度设置选 ≤ 偏好的最大档;MV 无 360p 档,选不到就取最小可用档。
-                // 下载读「视频·下载」档(与 YT 视频下载同 key),播放读 Wi-Fi 视频档
+                // 下载读「视频·下载」档,播放按网络读 Wi-Fi/移动网络视频档——三项都与 YT 视频共用同一组设置
                 val qualityLabel =
-                    if (isDownloading) dataStoreManager.videoDownloadQuality.first() else dataStoreManager.videoQuality.first()
+                    if (isDownloading) {
+                        dataStoreManager.videoDownloadQuality.first()
+                    } else {
+                        videoQualityLabel(dataStoreManager, isOnMeteredNetwork())
+                    }
                 val wanted = qualityLabel.removeSuffix("p").toIntOrNull() ?: 720
                 val candidates = brs.keys.filter { it in 240..1080 }.sorted()
                 val pick = candidates.lastOrNull { it <= wanted } ?: candidates.firstOrNull()
@@ -260,9 +264,20 @@ internal class StreamRepositoryImpl(
             // null(灰歌/仅试听)的后续动作在 MediaServiceHandler 按设置分流:
             // 自动跳过/暂停/按 title+artist 搜 YT 同名曲回退(NETEASE_M9,2026-09-22 落地)。
             if (videoId.toLongOrNull() != null) {
+                // 移动网络下在线播放读网易云的移动网络档(媒体音质页「网易云 · 移动网络」),没设 =
+                // 与 Wi-Fi 相同;下载不看网络档。
+                val neteaseMobileLevel =
+                    if (isDownloading) {
+                        null
+                    } else {
+                        dataStoreManager
+                            .getString(NetworkPrefs.NETEASE_MOBILE_QUALITY)
+                            .first()
+                            ?.takeIf { it.isNotEmpty() && isOnMeteredNetwork() }
+                    }
                 val stream =
                     neteaseRepository
-                        .getStreamInfo(videoId, isDownloading)
+                        .getStreamInfo(videoId, isDownloading, neteaseMobileLevel)
                         .getOrNull()
                 if (stream == null) {
                     emit(null)

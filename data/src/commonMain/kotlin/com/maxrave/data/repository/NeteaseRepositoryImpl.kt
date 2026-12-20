@@ -532,20 +532,26 @@ class NeteaseRepositoryImpl(
         isDownload: Boolean,
     ): Result<String?> = getStreamInfo(songId, isDownload).map { it?.url }
 
-    /** 取流附带格式(mimeType/level),供播放页 codec 徽章与 NewFormat 缓存使用 */
+    /**
+     * 取流附带格式(mimeType/level),供播放页 codec 徽章与 NewFormat 缓存使用。
+     *
+     * [mobileLevel]:移动网络下在线播放要用的档位(`NeteaseQuality.name`),由调用方按网络判定后传入;
+     * null = 读 Wi-Fi 档 `neteaseQuality`。下载([isDownload])不看网络,恒读下载档。
+     */
     suspend fun getStreamInfo(
         songId: String,
         isDownload: Boolean,
+        mobileLevel: String? = null,
     ): Result<NeteaseStreamInfo?> {
         val id = songId.toLongOrNull() ?: return Result.failure(IllegalArgumentException("netease songId 非数字: $songId"))
         // 文件式下载(2026-10):下载档位与在线音质同为网易 8 档 key 直传(2026-10-01 对齐
-        // 在线选项;FALLBACK 降级链兜底非 VIP);在线播放仍读 neteaseQuality 不变
+        // 在线选项;FALLBACK 降级链兜底非 VIP);在线播放读 Wi-Fi 档,移动网络设了单独的档则用它
         val wanted: NeteaseQuality =
             if (isDownload) {
                 val levelName = dataStoreManager.audioDownloadQuality.first()
                 NeteaseQuality.entries.firstOrNull { it.name == levelName } ?: NeteaseQuality.EXHIGH
             } else {
-                val levelName = dataStoreManager.neteaseQuality.first()
+                val levelName = mobileLevel ?: dataStoreManager.neteaseQuality.first()
                 NeteaseQuality.entries.firstOrNull { it.name == levelName } ?: NeteaseQuality.EXHIGH
             }
         // 会话内已知不可播(队列标灰快照/探针实证)只试所选档位一档,保住"问过服务端"的
