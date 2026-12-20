@@ -20,6 +20,7 @@ import com.maxrave.domain.manager.DataStoreManager
 import com.maxrave.domain.mediaservice.player.BassEnvelope
 import com.maxrave.domain.mediaservice.player.MediaPlayerInterface
 import com.maxrave.domain.mediaservice.player.MediaPlayerListener
+import com.maxrave.domain.repository.SongRepository
 import com.maxrave.domain.repository.StreamRepository
 import com.maxrave.logger.Logger
 import com.simpmusic.media_jvm.audio.ReverbIrFiles
@@ -85,6 +86,7 @@ class MpvPlayerAdapter(
     private val coroutineScope: CoroutineScope,
     private val dataStoreManager: DataStoreManager,
     private val streamRepository: StreamRepository,
+    private val songRepository: SongRepository,
 ) : MediaPlayerInterface {
     // Internal state enum for proper state machine
     private enum class InternalState {
@@ -1550,10 +1552,7 @@ class MpvPlayerAdapter(
      * format's own audio URL. No fallback extraction: a waveform is not worth another extraction.
      */
     private suspend fun waveformSourceUrl(videoId: String): String? {
-        File(getDownloadPath())
-            .listFiles()
-            ?.firstOrNull { it.name.contains(videoId) && !it.name.contains(MERGING_DATA_TYPE.VIDEO) && it.length() > 0 }
-            ?.let { return it.absolutePath }
+        localDownloadedFile(videoId)?.let { return it }
         val audioUrl = streamRepository.getNewFormat(videoId).lastOrNull()?.audioUrl?.takeIf { it.isNotEmpty() } ?: return null
         return audioUrl.takeIf { streamRepository.is403Url(it).firstOrNull() == false }
     }
@@ -3533,18 +3532,9 @@ class MpvPlayerAdapter(
                 dataStoreManager.watchVideoInsteadOfPlayingAudio.first() == DataStoreManager.TRUE
         val videoId = mediaItem.mediaId
 
-        // Check downloads first
-        val downloadFiles =
-            File(getDownloadPath()).listFiles()?.filter {
-                it.name.contains(videoId)
-            }
-        if (!downloadFiles.isNullOrEmpty()) {
-            val audioFile = downloadFiles.firstOrNull { !it.name.contains(MERGING_DATA_TYPE.VIDEO) }
-            if (audioFile != null && audioFile.length() > 0 && audioFile.exists()) {
-                // mpv accepts absolute file paths directly
-                return PlayableSource(isVideo = false, url = audioFile.absolutePath)
-            }
-        }
+        // Check downloads first: 文件式下载(Room 路径列+文件在)直读本机文件,零网络;
+        // 旧管线遗留文件(<downloads>/<videoId>.*,启动认领前的窗口)按文件名兜底
+        localDownloadedFile(videoId)?.let { return PlayableSource(isVideo = false, url = it) }
 
         // A live broadcast is one HLS playlist carrying audio and video together: there is nothing
         // to merge, and nothing about it is in the format table (see StreamRepositoryImpl).
@@ -3646,6 +3636,21 @@ class MpvPlayerAdapter(
         }
 
         return null
+    }
+
+    /** 已下载的音频文件路径:Room 路径列里的文件真的在才算;旧管线的 <videoId>.* 兜底(半成品 .part 不算) */
+    private suspend fun localDownloadedFile(videoId: String): String? {
+        runCatching {
+            val song = songRepository.getSongById(videoId).firstOrNull()
+            song?.downloadedFilePath?.let { path ->
+                val file = File(path)
+                if (file.exists() && file.length() > 0 && file.canRead()) return path
+            }
+        }.onFailure { Logger.w(TAG, "local-file lookup failed for $videoId: ${it.message}") }
+        return File(getDownloadPath())
+            .listFiles()
+            ?.firstOrNull { it.isFile && it.name.startsWith(videoId + ".") && it.length() > 0 }
+            ?.absolutePath
     }
 
     /** A live broadcast's HLS playlist, resolved afresh on every play — it expires within hours. */
