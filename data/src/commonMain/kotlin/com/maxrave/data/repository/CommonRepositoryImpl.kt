@@ -197,7 +197,12 @@ internal class CommonRepositoryImpl(
                         settings.copy(offlineOnly = offlineOnly == DataStoreManager.TRUE)
                     }.distinctUntilChanged()
                         .collectLatest { settings ->
-                            AppNetwork.update(settings)
+                            // AppNetwork.update 会 evictAll 关闭 OkHttp 连接池里的空闲 TLS 连接
+                            // ——socket close 是真实网络 IO,主线程跑就是 NetworkOnMainThreadException
+                            // (2026-12-22 模拟器改代理主机即崩,真机改代理/DoH 同样会踩);池清理挪 IO
+                            withContext(Dispatchers.IO) {
+                                AppNetwork.update(settings)
+                            }
                             Logger.i(
                                 "Network",
                                 "proxy=${settings.proxy?.kind ?: "off"}, secureDns=${settings.doh?.id ?: "off"}, offlineOnly=${settings.offlineOnly}",
